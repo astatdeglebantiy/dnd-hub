@@ -14,6 +14,7 @@ from auth_providers import auth_origin
 from auth_store import AuthStore
 from campaign_store import CampaignStore
 from tables import tables_router
+from characters import character_list, character_sheet, save_character
 
 
 ROOT = Path(__file__).resolve().parent
@@ -49,7 +50,7 @@ def create_app(data_dir: Path | None = None) -> Litestar:
             yield
 
     assets = create_static_files_router(path="/assets", directories=[WEB_DIR / "assets"])
-    return Litestar(route_handlers=[home, health, auth_router, tables_router, assets], lifespan=[lifespan])
+    return Litestar(route_handlers=[home, health, auth_router, tables_router, character_list, character_sheet, save_character, assets], lifespan=[lifespan])
 
 
 app = create_app()

@@ -383,6 +383,33 @@ class CampaignStore:
             return "image/webp"
         raise ValueError("Выбери PNG, JPEG, GIF, WebP, MP4 или WebM.")
 
+    def characters(self, campaign, account, *, sheet=None, data=None):
+        with self._environment.begin(write=data is not None) as tx:
+            role = tx.get(self.member_key(account, campaign))
+            if role is None:
+                raise PermissionError
+            key = b"characters:" + campaign.bytes
+            sheets = json.loads(tx.get(key) or b"{}")
+            owner = str(account)
+            allowed = {id: item for id, item in sheets.items()
+                       if role == b"gm" or item["owner"] == owner}
+            if sheet is None:
+                return list(allowed.values())
+            if sheet == "new":
+                if data is None:
+                    return {}
+                if len(sheets) >= 200:
+                    raise ValueError("Достигнут лимит листов кампании.")
+                sheet = str(uuid4())
+            else:
+                owner = allowed[sheet]["owner"]
+            if data is None:
+                return allowed[sheet]
+            record = {**data, "id": sheet, "owner": owner, "edition": "dnd-5e-2014"}
+            sheets[sheet] = record
+            tx.put(key, json.dumps(sheets, ensure_ascii=False).encode())
+            return record
+
     def map_image(self, campaign, account, image=None, scene=None, token=None):
         with self._environment.begin(write=image is not None) as tx:
             role = tx.get(self.member_key(account, campaign))

@@ -103,7 +103,8 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
 }
 #board::before { z-index:1; }
 .grid-cell { position:relative; }
-.ink, .fog-cell, .token-marker { z-index:2; }
+.ink, .token-marker { z-index:2; }
+.fog-cell { z-index:4; background:#161b28bd; }
 .token-marker.dragging { z-index:3; }
 .token-marker video { width:100%; height:100%; object-fit:cover; pointer-events:none; }
 .token-marker.sticker:has(video) { background:transparent; }

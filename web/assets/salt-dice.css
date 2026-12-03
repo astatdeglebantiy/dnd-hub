@@ -298,3 +298,10 @@ body {
 .campaign-link { background:#211c1a; border-color:var(--line); }
 .auth-panel ul:has(.campaign-link) { list-style:none; padding:0; display:grid; gap:.4rem; }
 .auth-panel form[hidden] { display:none; }
+
+.character-panel { width:min(calc(100% - 2rem), 49rem); }
+.sheet-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:.65rem 1rem; }
+.sheet-fields label { display:grid; gap:.25rem; }
+.sheet-fields textarea { min-height:5rem; resize:vertical; font:inherit; padding:.55rem; color:var(--light); background:var(--night); border:1px solid var(--line); }
+.sheet-notes { grid-column:1 / -1; }
+.brand-icon { width:2rem; height:2rem; object-fit:cover; border-radius:.3rem; vertical-align:middle; }

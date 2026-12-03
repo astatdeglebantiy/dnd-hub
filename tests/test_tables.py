@@ -245,3 +245,33 @@ class TableTest(TestCase):
             self.assertEqual(streamed.status_code, 206)
             self.assertEqual(streamed.headers["content-type"], "video/mp4")
             self.assertEqual(streamed.content, video[:8])
+
+    def test_character_sheet_creation_editing_and_membership(self):
+        master, player, other = uuid4(), uuid4(), uuid4()
+        with TemporaryDirectory() as directory, TestClient(create_app(Path(directory))) as client:
+            state = client.app.state
+            campaign = state.campaigns.create("Table", master).id
+            for account in (player, other):
+                state.campaigns.join(account, state.campaigns.invite(campaign, master))
+            path = f"/tables/{campaign}/characters"
+
+            def sign_in(account):
+                session = state.auth.create("session", {"account_id": str(account), "provider": "discord"}, 60)
+                client.cookies.set(SESSION_COOKIE, session)
+
+            sign_in(player)
+            page = client.get(path + "/new")
+            self.assertIn("Максимум HP", page.text)
+            headers = {"origin": state.auth_origin}
+            response = client.post(path + "/new", data={"name": "Мира", "max_hp": "12", "hp": "8"},
+                                   headers=headers, follow_redirects=False)
+            self.assertEqual(response.status_code, 303)
+            sheet = response.headers["location"]
+            self.assertIn('name="hp" min="0" max="9999" value="8"', client.get(sheet).text)
+            sign_in(other)
+            self.assertEqual(client.get(sheet).status_code, 404)
+            self.assertNotIn("Мира", client.get(path).text)
+            sign_in(master)
+            self.assertIn("Мира", client.get(path).text)
+            self.assertEqual(client.post(sheet, data={"name": "Мира", "max_hp": "12", "hp": "13"},
+                                         headers=headers).status_code, 400)
