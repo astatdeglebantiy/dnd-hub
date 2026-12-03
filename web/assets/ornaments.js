@@ -80,10 +80,24 @@ function motif(ctx, family, detail, size, ink, groove) {
     } else {
       ellipse(ctx, 0, 0, 1, 1, 0, true);
     }
-  } else if (family === "knot" || family === "scroll") {
+  } else if (family === "scroll") {
+    for (const sign of [-1, 1]) {
+      ctx.save();
+      ctx.scale(sign, sign);
+      ctx.beginPath();
+      ctx.moveTo(-size, 0);
+      ctx.bezierCurveTo(-size * .3, -size * 1.15, size * 1.3, -size * 1.05, size * .85, -.5);
+      ctx.bezierCurveTo(size * .62, size * .56, size * .04, size * .11, size * .28, -size * .19);
+      ctx.stroke();
+      ctx.translate(-size * .45, 0);
+      ctx.rotate(-.68);
+      petal(ctx, size * .66, false);
+      ctx.restore();
+    }
+  } else if (family === "knot") {
     for (let i = 0; i < detail; i++) {
       ctx.rotate(Math.PI / detail);
-      ellipse(ctx, 0, 0, size, size * .46, family === "scroll" ? .26 : 0);
+      ellipse(ctx, 0, 0, size, size * .46);
     }
   } else if (family === "moon") {
     ctx.beginPath();
@@ -139,7 +153,8 @@ function band(ctx, length, preset, ink, groove, random) {
   }
 }
 
-export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Salt Dice" } = {}) {
+export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Salt Dice",
+  layout = "edge", border = "engraved", showPattern = true } = {}) {
   const { width, height } = canvas.getBoundingClientRect();
   if (width < 40 || height < 40) return;
   const scale = Math.min(devicePixelRatio || 1, 2);
@@ -147,6 +162,7 @@ export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Sa
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
+  ctx.clearRect(0, 0, width, height);
   const preset = presets.find(([id]) => id === theme) ?? presets[2];
   const ink = /^#[0-9a-f]{6}$/i.test(tone) ? tone : "#d4ccba";
   const groove = "#16161e";
@@ -154,14 +170,42 @@ export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Sa
   const right = width - inset;
   const bottom = height - inset;
 
-  // The opaque rail overlaps the edge of the illustration, including its corners.
-  ctx.strokeStyle = groove;
-  ctx.lineWidth = 21;
-  ctx.strokeRect(inset, inset, right - inset, bottom - inset);
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = .8;
-  for (const offset of [-9, 9]) {
-    ctx.strokeRect(inset + offset, inset + offset, right - inset - offset * 2, bottom - inset - offset * 2);
+  if (border !== "none") {
+    if (border === "engraved") {
+      ctx.strokeStyle = groove;
+      ctx.lineWidth = 21;
+      ctx.strokeRect(inset, inset, right - inset, bottom - inset);
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = .8;
+    const offsets = border === "line" ? [0] : [-9, 9];
+    for (const offset of offsets) {
+      ctx.strokeRect(inset + offset, inset + offset, right - inset - offset * 2, bottom - inset - offset * 2);
+    }
+  }
+  if (!showPattern) return;
+
+  if (layout === "frieze") {
+    ctx.save();
+    ctx.translate(inset + 5, height / 2);
+    ctx.scale(1, 2);
+    band(ctx, right - inset - 10, preset, ink, groove, randomFor(seed));
+    ctx.restore();
+    return;
+  }
+
+  if (layout === "field") {
+    const random = randomFor(seed);
+    for (let y = 34, row = 0; y <= height - 28; y += 32, row++) {
+      for (let x = 28 + (row % 2) * 14; x <= width - 26; x += 28) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((random() - .5) * 1.2);
+        motif(ctx, preset[2], preset[5], 6 + random() * 3, ink, groove);
+        ctx.restore();
+      }
+    }
+    return;
   }
 
   const sides = [
@@ -178,8 +222,10 @@ export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Sa
   for (const [x, y] of sides) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.fillStyle = groove;
-    ellipse(ctx, 0, 0, 8, 8, 0, true);
+    if (border === "engraved") {
+      ctx.fillStyle = groove;
+      ellipse(ctx, 0, 0, 8, 8, 0, true);
+    }
     motif(ctx, preset[2], preset[5], 6.2, ink, groove);
     ctx.restore();
   }
@@ -193,9 +239,13 @@ if (form) {
   const preview = document.querySelector("#ornament-preview");
   form.elements.theme.replaceChildren(...presets.map(([id, name]) => new Option(name, id)));
   form.elements.theme.value = "acanthus";
-  const draw = () => frame(preview, Object.fromEntries(new FormData(form)));
+  const draw = () => {
+    const options = Object.fromEntries(new FormData(form));
+    frame(preview, { ...options, showPattern: form.elements.showPattern.checked });
+  };
   new ResizeObserver(draw).observe(preview);
   form.addEventListener("input", draw);
+  form.addEventListener("change", draw);
   form.addEventListener("submit", event => event.preventDefault());
   document.querySelector("#new-seed").addEventListener("click", () => {
     form.elements.seed.value = crypto.getRandomValues(new Uint32Array(1))[0];

@@ -12,6 +12,20 @@
     <a class="auth-back" href="/">Salt Dice</a>
     <h1>Генератор узоров</h1>
     <form id="ornament-controls">
+      <label for="layout">Расположение узора</label>
+      <select id="layout" name="layout">
+        <option value="edge">По периметру</option>
+        <option value="frieze">Горизонтальный фриз</option>
+        <option value="field">Повторяющийся узор</option>
+      </select>
+      <label for="border">Рамка</label>
+      <select id="border" name="border">
+        <option value="engraved">Плотная полоса</option>
+        <option value="double">Двойная линия</option>
+        <option value="line">Одинарная линия</option>
+        <option value="none">Без рамки</option>
+      </select>
+      <label class="ornament-toggle"><input type="checkbox" name="showPattern" checked> Показывать узор</label>
       <label for="theme">Мотив</label>
       <select id="theme" name="theme"></select>
       <label for="tone">Цвет гравировки</label>

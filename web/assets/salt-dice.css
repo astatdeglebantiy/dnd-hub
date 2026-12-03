@@ -121,18 +121,6 @@ body {
   font: 400 clamp(3.9rem, 9.5vw, 8.8rem) / 0.86 UnifrakturMaguntia, Georgia, serif;
 }
 
-.book-rule {
-  width: min(100%, 19rem);
-  aspect-ratio: 8;
-  margin: 0.8rem 0;
-  background-color: var(--ornament);
-  mask: url("/assets/acanthus-rule.webp") center / contain no-repeat;
-}
-
-.book-rule--closing {
-  transform: scaleY(-1);
-}
-
 .camp__lead {
   margin: 1.35rem 0 1.1rem;
   font-size: clamp(1.2rem, 2vw, 1.4rem);
@@ -150,11 +138,6 @@ body {
 
 .access {
   width: min(100%, 19rem);
-}
-
-.access .book-rule {
-  width: min(100%, 15rem);
-  margin: 0.5rem 0 0.65rem;
 }
 
 .access p {
@@ -279,14 +262,6 @@ body {
   border-left: 2px solid var(--ember);
 }
 
-.auth-panel .book-rule {
-  margin-inline: auto;
-}
-
-.auth-panel .book-rule--closing {
-  margin-bottom: 0;
-}
-
 
 .ornament-panel {
   width: min(calc(100% - 2rem), 48rem);
@@ -313,4 +288,14 @@ body {
   background: var(--night);
   border: 1px solid var(--line);
   padding: 0.55rem 0.85rem;
+}
+
+.ornament-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ornament-panel .ornament-toggle input {
+  accent-color: var(--ember);
 }
