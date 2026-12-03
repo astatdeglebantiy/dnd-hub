@@ -165,3 +165,77 @@ h1 span {
     display: none;
   }
 }
+
+.auth-panel {
+  width: min(calc(100% - 2rem), 32rem);
+  margin: 2rem auto;
+  padding: clamp(1.25rem, 6vw, 3rem);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--ember);
+  background: var(--panel);
+}
+
+.auth-panel h1 {
+  margin: 1.4rem 0;
+  font-size: clamp(2.1rem, 9vw, 3.5rem);
+  letter-spacing: -0.055em;
+}
+
+.auth-back {
+  color: var(--ember);
+  font: 700 0.85rem ui-monospace, monospace;
+}
+
+.auth-panel form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.auth-panel label {
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.auth-panel input,
+.auth-panel button,
+.auth-action {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  font: inherit;
+}
+
+.auth-panel input {
+  min-width: 0;
+  color: var(--light);
+  background: var(--night);
+}
+
+.auth-panel button,
+.auth-action {
+  color: var(--light);
+  background: #31241c;
+  border-color: #795b38;
+  cursor: pointer;
+}
+
+.auth-action {
+  display: inline-block;
+  margin-top: 0.8rem;
+  text-decoration: none;
+}
+
+.auth-panel button:hover,
+.auth-action:hover {
+  background: #453125;
+}
+
+:where(.auth-panel input, .auth-panel button, .auth-back, .auth-action):focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+}
+
+.auth-status {
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--ember);
+}

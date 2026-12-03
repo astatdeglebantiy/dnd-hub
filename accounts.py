@@ -15,6 +15,10 @@ Provider = Literal["google", "discord", "email"]
 INVITATION_TTL = 24 * 60 * 60
 
 
+def invitation_digest(code: str) -> str:
+    return sha256(code.encode("utf-8")).hexdigest()
+
+
 @dataclass(frozen=True)
 class Account:
     id: UUID
@@ -41,7 +45,7 @@ class AccountStore:
 
     def issue_invitation(self) -> str:
         code = secrets.token_urlsafe(32)
-        key = self._invitation_key(code)
+        key = self._invitation_key(invitation_digest(code))
         with self._environment.begin(write=True) as transaction:
             expires_at = int(time.time()) + INVITATION_TTL
             if not transaction.put(key, str(expires_at).encode("ascii"), overwrite=False):
@@ -49,8 +53,11 @@ class AccountStore:
         return code
 
     def register_verified_identity(self, code: str, provider: Provider, subject: str) -> Account:
+        return self.register_verified_identity_with_digest(invitation_digest(code), provider, subject)
+
+    def register_verified_identity_with_digest(self, digest: str, provider: Provider, subject: str) -> Account:
         """Create an account after the caller has verified the provider identity."""
-        invitation_key = self._invitation_key(code)
+        invitation_key = self._invitation_key(digest)
         identity_key = self._identity_key(provider, subject)
         account = Account(id=uuid4(), provider=provider, subject=subject)
 
@@ -72,8 +79,8 @@ class AccountStore:
         return Account(id=UUID(bytes=account_id), provider=provider, subject=subject)
 
     @staticmethod
-    def _invitation_key(code: str) -> bytes:
-        return b"invitation:v1:" + sha256(code.encode("utf-8")).digest()
+    def _invitation_key(digest: str) -> bytes:
+        return b"invitation:v1:" + bytes.fromhex(digest)
 
     @staticmethod
     def _identity_key(provider: Provider, subject: str) -> bytes:

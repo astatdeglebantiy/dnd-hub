@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from os import environ
 from pathlib import Path
 
@@ -8,6 +8,9 @@ from litestar.response import File
 from litestar.static_files import create_static_files_router
 
 from accounts import AccountStore
+from auth import auth_router
+from auth_providers import auth_origin
+from auth_store import AuthStore
 from campaign_store import CampaignStore
 
 
@@ -30,20 +33,19 @@ def create_app(data_dir: Path | None = None) -> Litestar:
 
     @asynccontextmanager
     async def lifespan(app: Litestar) -> AsyncIterator[None]:
-        store = CampaignStore(data_dir)
-        app.state.campaigns = store
-        try:
-            accounts = AccountStore(data_dir)
+        with (
+            closing(CampaignStore(data_dir)) as campaigns,
+            closing(AccountStore(data_dir)) as accounts,
+            closing(AuthStore(data_dir)) as auth,
+        ):
+            app.state.campaigns = campaigns
             app.state.accounts = accounts
-            try:
-                yield
-            finally:
-                accounts.close()
-        finally:
-            store.close()
+            app.state.auth = auth
+            app.state.auth_origin = auth_origin()
+            yield
 
     assets = create_static_files_router(path="/assets", directories=[WEB_DIR / "assets"])
-    return Litestar(route_handlers=[home, health, assets], lifespan=[lifespan])
+    return Litestar(route_handlers=[home, health, auth_router, assets], lifespan=[lifespan])
 
 
 app = create_app()
