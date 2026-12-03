@@ -4,6 +4,8 @@ const choices = byId("tokens");
 const statusLine = byId("status");
 const path = location.pathname;
 let state;
+let fogMode = "";
+const predicted = new Map();
 let pending;
 let ready = false;
 let stopped = false;
@@ -65,6 +67,10 @@ function updateTools() {
     byId(id).setAttribute("aria-pressed", String(id === tool));
   }
   viewport.dataset.tool = tool;
+  byId("fog-banner").hidden = tool !== "fog";
+  byId("fog-hint").textContent = fogMode === "hide"
+    ? "Туман · нажимай на клетки, чтобы скрыть их"
+    : "Туман · нажимай на клетки, чтобы открыть их";
 }
 const camera = {x: 0, y: 0, scale: 1};
 let gesture;
@@ -106,7 +112,7 @@ function canMove(token) {
 
 byId("fit").onclick = fitMap;
 for (const id of ["select-tool", "pan", "ruler", "pencil"]) {
-  byId(id).onclick = () => { tool = id; pending = null; byId("fog-mode").value = ""; updateTools(); };
+  byId(id).onclick = () => { tool = id; pending = null; fogMode = ""; updateTools(); };
 }
 for (const [id, ratio] of [["zoom-in", 1.2], ["zoom-out", 1 / 1.2]]) {
   byId(id).onclick = () => zoomAt(camera.scale * ratio, viewport.clientWidth / 2, viewport.clientHeight / 2);
@@ -124,20 +130,23 @@ byId("scene-form").onsubmit = async event => {
     changeScene((await post("scene", action)).scene);
   } catch (error) { statusLine.textContent = error.message; }
 };
-byId("fog-mode").onchange = async event => {
-  const mode = event.target.value;
-  if (!state?.scene) return;
-  if (mode === "hide" || mode === "reveal") {
+byId("fog-done").onclick = () => byId("select-tool").click();
+for (const button of document.querySelectorAll("[data-fog]")) {
+  button.onclick = () => {
+    if (!ready || !state?.scene) return;
+    const mode = button.dataset.fog;
+    if (mode === "all" || mode === "clear") {
+      saveToken({kind: "fog", mode});
+      return;
+    }
+    fogMode = mode;
     pending = null;
     tool = "fog";
     updateTools();
     byId("table-panel").classList.remove("open");
     byId("panel-toggle").setAttribute("aria-expanded", "false");
-    return;
-  }
-  if (mode) await saveToken({kind:"fog", mode});
-  event.target.value = "";
-};
+  };
+}
 byId("undo").onclick = () => { if (ready && state?.scene) saveToken({kind: "undo"}); };
 viewport.addEventListener("wheel", event => {
   if (event.target.closest(".map-controls")) return;
@@ -161,7 +170,7 @@ viewport.addEventListener("pointerdown", event => {
     return;
   }
   const pan = tool === "pan" || event.button === 1 || (!pending && !choices.value && !token);
-  if (!pan && (pending || !id || !canMove(state.tokens[id]))) return;
+  if (!pan && (pending || !id || !canMove(state.tokens[id]) || state.tokens[id].locked || predicted.has(id))) return;
   const origin = id ? state.tokens[id] : null;
   gesture = {pointer: event.pointerId, pan, id, token, x: event.clientX, y: event.clientY,
     cameraX: camera.x, cameraY: camera.y, origin, moved: false};
@@ -246,6 +255,7 @@ async function post(action, data) {
 }
 
 function draw(snapshot) {
+  if (state && snapshot.scene === state.scene && snapshot.revision < state.revision) return;
   const grid = snapshot.grid;
   const sceneChanged = state?.scene !== snapshot.scene;
   if (sceneChanged || JSON.stringify(state?.scenes) !== JSON.stringify(snapshot.scenes)) {
@@ -257,6 +267,7 @@ function draw(snapshot) {
     if (sceneChanged) {
       pending = null;
       gesture = null;
+      predicted.clear();
     }
   }
   if (grid && (sceneChanged || !state?.grid || state.grid.columns !== grid.columns || state.grid.rows !== grid.rows)) {
@@ -277,6 +288,7 @@ function draw(snapshot) {
     statusLine.textContent = "За столом · " + roles[snapshot.role];
     byId("workshop").hidden = snapshot.role === "player";
     byId("master-tools").hidden = snapshot.role !== "gm";
+    if (snapshot.role === "player" && tool === "fog") byId("select-tool").click();
     pending = null;
   }
   state = snapshot;
@@ -312,8 +324,10 @@ function draw(snapshot) {
     marker.className = "token-marker";
     marker.dataset.token = id;
     const size = token.size || 1;
-    marker.style.left = `${token.x * 44}px`;
-    marker.style.top = `${token.y * 44}px`;
+    const position = predicted.get(id) || (gesture?.id === id && !gesture.pan ? gesture.origin : token);
+    marker.style.left = `${position.x * 44}px`;
+    marker.style.top = `${position.y * 44}px`;
+    marker.classList.toggle("locked", Boolean(token.locked));
     marker.style.setProperty("--piece", `${size * 44}px`);
     marker.style.setProperty("--piece-color", token.color || "#9a6947");
     marker.setAttribute("aria-label", token.name);
@@ -344,19 +358,44 @@ function draw(snapshot) {
   }
   choices.value = selected;
   const token = state.tokens[choices.value];
+  byId("piece-name").textContent = token ? token.name : "Выбранная фишка";
+  const position = predicted.get(choices.value) || token;
   byId("token-details").textContent = token
-    ? `${token.name} · клетка ${token.x + 1}, ${token.y + 1}${token.hidden ? " · скрыта" : ""}`
+    ? `Клетка ${position.x + 1}, ${position.y + 1} · ${token.size || 1} кл.${token.hidden ? " · скрыта" : ""}${token.locked ? " · зафиксирована" : ""}`
     : "Выбери фишку на карте или в списке.";
+  byId("piece-actions").hidden = !token || state.role === "player";
+  byId("lock").textContent = token?.locked ? "Разблокировать" : "Зафиксировать";
+  byId("hide").textContent = token?.hidden ? "Показать" : "Скрыть";
 }
 
 async function saveToken(action, cell) {
+  const start = state;
+  const token = action.kind === "move" ? state?.tokens[action.id] : null;
+  if (action.kind === "move") {
+    if (!token || token.locked || predicted.has(action.id)) return;
+    const divisions = state.grid.divisions || 1;
+    const coordinate = (value, bound) => {
+      const units = value * divisions;
+      const rounded = units % 1 === 0.5 ? Math.floor(units / 2) * 2 : Math.round(units);
+      const adjusted = action.snap ? Math.min(rounded, bound * divisions - 1) / divisions : value;
+      return Number(Math.min(adjusted, bound - 0.0001).toFixed(4));
+    };
+    predicted.set(action.id, {
+      x: coordinate(cell.x, state.grid.columns), y: coordinate(cell.y, state.grid.rows),
+    });
+    draw(state);
+  }
   try {
     const snapshot = await post("tokens", {...action, ...cell});
+    predicted.delete(action.id);
+    if (state?.scene !== start?.scene || state?.role !== start?.role) return;
     pending = null;
-    draw(snapshot);
+    draw(snapshot.revision < state.revision ? state : snapshot);
     const messages = {draw:"Рисунок обновлён.", undo:"Рисунок обновлён.", fog:"Туман обновлён."};
     statusLine.textContent = messages[action.kind] || "Позиция сохранена.";
   } catch (error) {
+    predicted.delete(action.id);
+    if (state?.scene === start?.scene && state) draw(state);
     statusLine.textContent = error.message;
   }
 }
@@ -376,7 +415,7 @@ board.addEventListener("click", event => {
   if (!ready || !state?.scene) return;
   if (tool === "fog") {
     const cell = mapCell(event.clientX, event.clientY);
-    if (cell) saveToken({kind:"fog", mode:byId("fog-mode").value, x:Math.floor(cell.x), y:Math.floor(cell.y)});
+    if (cell) saveToken({kind:"fog", mode:fogMode, x:Math.floor(cell.x), y:Math.floor(cell.y)});
     return;
   }
   if (tool !== "select-tool") return;
@@ -435,6 +474,7 @@ function connect() {
     ready = false;
     gesture = null;
     state = undefined;
+    predicted.clear();
     board.replaceChildren();
     board.style.backgroundImage = "";
     if (stopped) return;
@@ -452,7 +492,7 @@ byId("grid").onsubmit = async event => {
     draw(await post("tokens", {kind:"grid", columns:Number(byId("columns").value), rows:Number(byId("rows").value), divisions:Number(byId("divisions").value)}));
   } catch (error) { statusLine.textContent = error.message; }
 };
-for (const kind of ["hide", "remove"]) {
+for (const kind of ["lock", "hide", "remove"]) {
   byId(kind).onclick = async () => {
     if (!choices.value) { statusLine.textContent = "Сначала выбери фишку."; return; }
     try { draw(await post("tokens", {kind, id:choices.value})); }

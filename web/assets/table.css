@@ -80,3 +80,19 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
   position:absolute; width:44px; height:44px; pointer-events:none;
   background:repeating-linear-gradient(135deg,#16141aba 0 5px,#3d3544bb 5px 10px);
 }
+.piece-inspector, .fog-tools {
+  margin:.65rem 0; padding:.8rem; border:1px solid var(--line);
+  border-radius:.5rem; background:#211c1a;
+}
+.piece-inspector strong { color:var(--ember); }
+.piece-inspector p, .fog-tools :is(h3,p) { margin:.4rem 0; }
+#piece-actions:not([hidden]), .fog-actions {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem;
+}
+#piece-actions :is(label,input,#remove) { grid-column:1 / -1; }
+.token-marker.locked { cursor:default; border-style:double; }
+.fog-banner {
+  position:absolute; top:.5rem; left:.5rem; padding:.4rem .65rem;
+  max-width:calc(100% - 1rem); color:var(--light); background:#211c1a; border:1px solid var(--line);
+}
+.fog-banner button { margin-left:.35rem; }

@@ -194,3 +194,32 @@ class TableTest(TestCase):
                 self.assertEqual(store.map_image(campaign, player), original.getvalue())
             finally:
                 store.close()
+
+    def test_lock_is_enforced_and_mutations_advance_revision(self):
+        master, player = uuid4(), uuid4()
+        with TemporaryDirectory() as directory:
+            store = CampaignStore(Path(directory))
+            try:
+                campaign = store.create("Table", master).id
+                store.join(player, store.invite(campaign, master))
+                placed = store.board(campaign, master, {
+                    "kind": "place", "name": "Knight", "owner": str(player), "x": 1, "y": 1,
+                })
+                token = next(iter(placed["tokens"]))
+                lock = {"kind": "lock", "id": token}
+                move = {"kind": "move", "id": token, "x": 2, "y": 2}
+                with self.assertRaises(PermissionError):
+                    store.board(campaign, player, lock)
+                locked = store.board(campaign, master, lock)
+                self.assertGreater(locked["revision"], placed["revision"])
+                self.assertTrue(store.board(campaign, player)["tokens"][token]["locked"])
+                for account in (master, player):
+                    with self.assertRaises(ValueError):
+                        store.board(campaign, account, move)
+                self.assertEqual(store.board(campaign, master)["revision"], locked["revision"])
+                store.board(campaign, master, lock)
+                moved = store.board(campaign, player, move)
+                self.assertEqual(moved["tokens"][token]["x"], 2)
+                self.assertGreater(moved["revision"], locked["revision"])
+            finally:
+                store.close()

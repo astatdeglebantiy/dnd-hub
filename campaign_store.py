@@ -103,6 +103,7 @@ class CampaignStore:
 
     def set_moderator(self, account: UUID, enabled: bool) -> None:
         with self._environment.begin(write=True) as tx:
+            self.revision(tx, advance=True)
             if enabled:
                 tx.put(self.moderator_key(account), b"1")
             else:
@@ -133,6 +134,7 @@ class CampaignStore:
             if enabled and not tx.get(self.moderator_key(account)):
                 raise ValueError("Помощником можно назначить только модератора.")
             tx.put(key, b"assistant" if enabled else b"player")
+            self.revision(tx, advance=True)
 
     def scene_index(self, tx, campaign, role):
         key = b"scenes:" + campaign.bytes
@@ -162,6 +164,7 @@ class CampaignStore:
                 scene = str(uuid4())
             elif scene not in scenes:
                 raise ValueError("Сцена не найдена или достигнут предел в 32 сцены.")
+            self.revision(tx, advance=True)
             scenes[scene] = {"name": name.strip(), "access": access}
             tx.put(key, json.dumps(scenes, ensure_ascii=False).encode())
             return scene
@@ -216,6 +219,15 @@ class CampaignStore:
         result.save(output, format="PNG")
         return output.getvalue()
 
+    @staticmethod
+    def revision(tx, advance=False):
+        key = b"board-revision"
+        value = int(tx.get(key) or b"0")
+        if advance:
+            value += 1
+            tx.put(key, str(value).encode())
+        return value
+
     def board(self, campaign: UUID, account: UUID, action: dict | None = None, scene: str | None = None) -> dict:
         with self._environment.begin(write=action is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -228,7 +240,7 @@ class CampaignStore:
             if scene is None:
                 if action is not None:
                     raise PermissionError
-                return {"role": role.decode(), "account": str(account), "scenes": {}, "scene": None}
+                return {"role": role.decode(), "account": str(account), "scenes": {}, "scene": None, "revision": self.revision(tx)}
             scope = self.scene_scope(tx, campaign, role, scene)
             key = b"board:" + scope
             tokens = json.loads(tx.get(key) or b"{}")
@@ -263,6 +275,8 @@ class CampaignStore:
                     token_id = action.get("id")
                     if token_id not in tokens:
                         raise ValueError("Фишка отсутствует.")
+                    if tokens[token_id].get("locked"):
+                        raise ValueError("Сначала разблокируй фишку.")
                     if role == b"player" and (tokens[token_id]["owner"] != str(account)
                                                or tokens[token_id].get("hidden")
                                                or self.token_in_fog(fog, tokens[token_id])):
@@ -301,7 +315,7 @@ class CampaignStore:
                     if last:
                         del strokes[last]
                         tx.put(ink_key, json.dumps(strokes).encode())
-                elif kind in {"grid", "hide", "remove"}:
+                elif kind in {"grid", "hide", "remove", "lock"}:
                     if role not in (b"gm", b"assistant"):
                         raise PermissionError
                     if kind == "grid":
@@ -327,14 +341,15 @@ class CampaignStore:
                             del tokens[token_id]
                             tx.delete(b"sprite:" + scope + UUID(token_id).bytes)
                         else:
-                            tokens[token_id]["hidden"] = not tokens[token_id].get("hidden", False)
+                            field = "locked" if kind == "lock" else "hidden"
+                            tokens[token_id][field] = not tokens[token_id].get(field, False)
                 else:
                     raise ValueError("Неизвестное действие.")
                 if kind in ("place", "move"):
                     tokens[token_id]["x"], tokens[token_id]["y"] = self.position(
                         action.get("x"), action.get("y"), grid, action.get("snap") is True,
                     )
-                if kind in ("place", "move", "hide", "remove"):
+                if kind in ("place", "move", "hide", "remove", "lock"):
                     tx.put(key, json.dumps(tokens, ensure_ascii=False).encode())
             if fog:
                 mask = [grid["columns"], grid["rows"], sorted(fog)]
@@ -349,7 +364,8 @@ class CampaignStore:
                                    max(p[0] for p in stroke["points"]) + 0.001,
                                    max(p[1] for p in stroke["points"]) + 0.001)}
             return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid,
-                    "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog)}
+                    "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog),
+                    "revision": self.revision(tx, advance=action is not None)}
 
     def map_image(self, campaign, account, image=None, scene=None, token=None):
         with self._environment.begin(write=image is not None) as tx:
@@ -383,6 +399,7 @@ class CampaignStore:
                     tokens[token]["image"] = digest
                     tx.put(board_key, json.dumps(tokens).encode())
                 tx.put(key, image)
+                self.revision(tx, advance=True)
             raw = tx.get(key)
             if token is None and fog and raw is not None:
                 grid = json.loads(tx.get(grid_key))

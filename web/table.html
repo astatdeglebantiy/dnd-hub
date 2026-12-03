@@ -25,16 +25,35 @@
     <button id="zoom-out" type="button" aria-label="Отдалить" title="Отдалить (−)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="zoom-in" type="button" aria-label="Приблизить" title="Приблизить (+)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
   </div>
+<div id="fog-banner" class="fog-banner" hidden><span id="fog-hint"></span><button id="fog-done" type="button">Готово</button></div>
 </div>
 <aside id="table-panel">
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
-<p id="token-details">Выбери фишку на карте или в списке.</p>
+<section class="piece-inspector" aria-label="Выбранная фишка">
+  <strong id="piece-name">Выбранная фишка</strong>
+  <p id="token-details">Выбери фишку на карте или в списке.</p>
+  <div id="piece-actions" hidden>
+    <button id="lock" type="button">Зафиксировать</button>
+    <button id="hide" type="button">Скрыть</button>
+    <label for="sprite">Изображение</label>
+    <input id="sprite" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+    <button id="remove" type="button">Удалить фишку</button>
+  </div>
+</section>
 <p>Твой ID для назначения фишек <code id="account"></code></p>
 <section id="workshop" $gm><h2>Мастерская</h2>
 <details><summary>Карта и сетка</summary>
 <label for="map">Изображение карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
-<label for="fog-mode">Туман войны</label>
-<select id="fog-mode"><option value="">Изменить туман</option><option value="hide">Скрывать клетки на карте</option><option value="reveal">Открывать клетки на карте</option><option value="all">Скрыть всю карту</option><option value="clear">Открыть всю карту</option></select>
+<section class="fog-tools">
+  <h3>Туман войны</h3>
+  <p>Выбери инструмент и нажимай на клетки. Штриховка показывает, что скрыто от игроков.</p>
+  <div class="fog-actions">
+    <button type="button" data-fog="hide">Скрывать клетки</button>
+    <button type="button" data-fog="reveal">Открывать клетки</button>
+    <button type="button" data-fog="all">Скрыть всю карту</button>
+    <button type="button" data-fog="clear">Открыть всю карту</button>
+  </div>
+</section>
 <form id="grid"><label for="columns">Столбцы</label><input id="columns" required type="number" min="1" max="64">
 <label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><label for="divisions">Деление клетки</label>
 <select id="divisions"><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select>
@@ -44,10 +63,6 @@
 <label for="size">Размер в клетках</label><input id="size" type="number" min="0.125" max="8" step="any" value="1" required>
 <label><input id="sticker" type="checkbox"> Стикер</label>
 <button>Выбрать клетку для размещения</button></form>
-<label for="sprite">Изображение выбранной фишки или стикера</label>
-<input id="sprite" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
-<button id="hide">Скрыть или открыть выбранную фишку</button>
-<button id="remove">Убрать выбранную фишку</button>
 <div id="master-tools" $master>
 <form id="scene-form">
 <label for="scene-name">Название сцены</label><input id="scene-name" maxlength="80" required>
