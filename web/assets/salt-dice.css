@@ -140,10 +140,41 @@ body {
 }
 
 .access {
-  max-width: 22rem;
-  padding: 1rem 1.15rem;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  position: relative;
+  width: min(100%, 19rem);
+  text-align: center;
+}
+
+.access .book-rule {
+  width: 100%;
+  margin: 0;
+}
+
+.access__content {
+  padding: 0.8rem 1.65rem;
+}
+
+.access::before,
+.access::after {
+  position: absolute;
+  top: 50%;
+  width: min(6.5rem, 43%);
+  aspect-ratio: 8;
+  content: "";
+  background-color: var(--ornament);
+  mask: url("/assets/acanthus-rule.webp") center / contain no-repeat;
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.access::before {
+  left: 0.5rem;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.access::after {
+  right: 0.5rem;
+  transform: translate(50%, -50%) rotate(90deg);
 }
 
 .access h2 {
