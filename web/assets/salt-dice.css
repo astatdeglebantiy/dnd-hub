@@ -332,5 +332,3 @@ body {
 }
 .sheet-steps button[aria-current=step] { border-color:var(--ember); color:var(--ember); }
 .sheet-fields output { color:var(--ember); }
-.embedded-sheet .auth-panel { width:100%; margin:0; border:0; padding:1rem; }
-.embedded-sheet .character-panel h1 { font-size:clamp(2rem, 9vw, 3.25rem); }

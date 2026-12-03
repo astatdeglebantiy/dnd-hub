@@ -552,10 +552,58 @@ byId("assistant-role").onsubmit = async event => {
   }
 };
 
-byId("characters-toggle").onclick = event => {
-  const drawer = byId("character-drawer");
-  drawer.hidden = !drawer.hidden;
-  event.currentTarget.setAttribute("aria-expanded", String(!drawer.hidden));
-  const frame = drawer.querySelector("iframe");
-  if (!drawer.hidden && !frame.hasAttribute("src")) frame.src = frame.dataset.src;
-};
+const characterDrawer = byId("character-drawer");
+const characterContent = byId("character-pane-content");
+const characterStatus = byId("character-pane-status");
+let characterRequest;
+
+function showCharacters(open) {
+  characterDrawer.hidden = !open;
+  byId("characters-toggle").setAttribute("aria-expanded", String(open));
+  if (open && !characterContent.hasChildNodes()) loadCharacter(characterDrawer.dataset.src);
+}
+
+async function loadCharacter(url, options) {
+  characterRequest?.abort();
+  const request = new AbortController();
+  characterRequest = request;
+  characterStatus.textContent = options ? "Сохраняю…" : "Загрузка…";
+  try {
+    const response = await fetch(url, {...options, signal: request.signal});
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.detail || "Не удалось открыть лист.");
+    }
+    if (response.headers.get("X-Salt-Dice-Fragment") !== "character") {
+      throw new Error("Сервер не вернул лист. Обнови страницу стола.");
+    }
+    const markup = await response.text();
+    if (request.signal.aborted) return;
+    characterContent.innerHTML = markup;
+    const form = characterContent.querySelector("#character-form");
+    if (form) initCharacterForm(form);
+    characterStatus.textContent = options ? "Лист сохранён." : "";
+  } catch (error) {
+    if (!request.signal.aborted) characterStatus.textContent = error.message;
+  }
+}
+
+byId("characters-toggle").onclick = () => showCharacters(characterDrawer.hidden);
+byId("characters-close").onclick = () => showCharacters(false);
+characterContent.addEventListener("click", event => {
+  const anchor = event.target.closest("a");
+  if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (anchor.hasAttribute("data-character-close")) showCharacters(false);
+  else loadCharacter(anchor.href);
+});
+characterContent.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    await loadCharacter(event.target.action, {method: "POST", body: new URLSearchParams(new FormData(event.target))});
+  } finally {
+    if (button) button.disabled = false;
+  }
+});

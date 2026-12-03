@@ -8,29 +8,9 @@
   <link rel="icon" href="/assets/salt-dice-logo.webp" type="image/webp">
   <script src="/assets/character.js" defer></script>
 </head>
-<body class="$mode">
+<body>
   <main class="auth-panel character-panel">
-    <a class="auth-back" href="$back">← Персонажи</a>
-    <h1>$title</h1>
-    <p>D&amp;D 5e · 2014</p>
-    <form id="character-form" method="post" action="$action" data-wizard="$wizard">
-      <nav class="sheet-steps" aria-label="Этапы создания" hidden>
-        <button type="button" data-step="0">Концепция</button>
-        <button type="button" data-step="1">Характеристики</button>
-        <button type="button" data-step="2">Снаряжение</button>
-      </nav>
-      <fieldset data-section><legend>Концепция</legend><div class="sheet-fields">$basics</div></fieldset>
-      <fieldset data-section><legend>Характеристики и здоровье</legend><div class="sheet-fields">$stats</div>
-        <button id="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
-        <p id="hp-status" role="status"></p>
-      </fieldset>
-      <fieldset data-section><legend>Снаряжение и способности</legend><div class="sheet-fields">$notes</div></fieldset>
-      <div class="sheet-actions">
-        <button id="step-back" type="button" hidden>Назад</button>
-        <button id="step-next" type="button" hidden>Далее</button>
-        <button id="sheet-save">Сохранить лист</button>
-      </div>
-    </form>
+    $content
   </main>
 </body>
 </html>

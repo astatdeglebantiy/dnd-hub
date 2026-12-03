@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>$title · Salt Dice</title>
 <link rel="stylesheet" href="/assets/salt-dice.css"><link rel="stylesheet" href="/assets/table.css">
+<script src="/assets/character.js" defer></script>
 <script src="/assets/table.js" defer></script>
   <link rel="icon" href="/assets/salt-dice-logo.webp" type="image/webp">
 </head>
@@ -12,8 +13,10 @@
 <button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="table-panel">Панель</button></header>
 <p id="status" role="status">Подключение…</p>
 <div class="table-layout">
-<section id="character-drawer" class="character-drawer" hidden aria-label="Листы персонажей">
-  <iframe title="Листы персонажей" data-src="$characters?embedded=1"></iframe>
+<section id="character-drawer" class="character-drawer" hidden aria-label="Листы персонажей" data-src="$characters?fragment=1">
+  <div class="character-pane-header"><button id="characters-close" type="button">Закрыть листы</button></div>
+  <p id="character-pane-status" role="status"></p>
+  <div id="character-pane-content" class="auth-panel character-panel"></div>
 </section>
 <div id="viewport" class="map-viewport" aria-label="Карта кампании">
   <div id="board"></div>

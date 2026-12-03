@@ -8,6 +8,7 @@ from litestar.response import Redirect, Response
 from auth import HEADERS, render, require_origin
 from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS
 from tables import identity
+from web_views import TEMPLATES
 
 ABILITIES = (("str", "Сила"), ("dex", "Ловкость"), ("con", "Телосложение"),
              ("int", "Интеллект"), ("wis", "Мудрость"), ("cha", "Харизма"))
@@ -18,11 +19,18 @@ NOTES = (("skills", "Навыки и владения"), ("attacks", "Атаки
          ("spells", "Заклинания"), ("notes", "Заметки"))
 
 
-def sheet_url(campaign, sheet=None, embedded=False):
+def sheet_url(campaign, sheet=None, fragment=False):
     path = f"/tables/{campaign}/characters"
     if sheet:
         path += f"/{sheet}"
-    return path + ("?embedded=1" if embedded else "")
+    return path + ("?fragment=1" if fragment else "")
+
+
+def render_character(page, fragment, *, title="", **values):
+    content = TEMPLATES[f"{page}_content"].substitute(title=title, **values)
+    if fragment:
+        return Response(content, media_type="text/html", headers={**HEADERS, "X-Salt-Dice-Fragment": "character"})
+    return render(page, title=title, content=content)
 
 
 def read_sheet(form):
@@ -87,12 +95,11 @@ async def character_list(request: Request, campaign: UUID) -> Response:
         sheets = request.app.state.campaigns.characters(campaign, account)
     except PermissionError:
         raise HTTPException(status_code=404) from None
-    embedded = request.query_params.get("embedded") == "1"
-    links = "".join(f'<li><a class="campaign-link" href="{sheet_url(campaign, item["id"], embedded)}">'
+    fragment = request.query_params.get("fragment") == "1"
+    links = "".join(f'<li><a class="campaign-link" href="{sheet_url(campaign, item["id"], fragment)}">'
                     f'{escape(item["name"])}</a></li>' for item in sheets)
-    return render("characters", table=f"/tables/{campaign}", links=links,
-                  create=sheet_url(campaign, "new", embedded), mode="embedded-sheet" if embedded else "",
-                  back_hidden="hidden" if embedded else "")
+    return render_character("characters", fragment, table=f"/tables/{campaign}", links=links,
+                            create=sheet_url(campaign, "new", fragment))
 
 
 @get("/tables/{campaign:uuid}/characters/{sheet:str}")
@@ -103,12 +110,11 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
         data = store.characters(campaign, account, sheet=sheet)
     except (PermissionError, KeyError):
         raise HTTPException(status_code=404) from None
-    embedded = request.query_params.get("embedded") == "1"
+    fragment = request.query_params.get("fragment") == "1"
     basics, stats, notes = form_sections(data)
-    return render("character", back=sheet_url(campaign, embedded=embedded),
-                  action=sheet_url(campaign, sheet, embedded), title=escape(data.get("name", "Новый персонаж")),
-                  mode="embedded-sheet" if embedded else "", wizard="true" if sheet == "new" else "false",
-                  basics=basics, stats=stats, notes=notes)
+    return render_character("character", fragment, back=sheet_url(campaign, fragment=fragment),
+                            action=sheet_url(campaign, sheet, fragment), title=escape(data.get("name", "Новый персонаж")),
+                            wizard="true" if sheet == "new" else "false", basics=basics, stats=stats, notes=notes)
 
 
 @post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=131072)
@@ -122,4 +128,4 @@ async def save_character(request: Request, campaign: UUID, sheet: str) -> Respon
         raise HTTPException(status_code=404) from None
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
-    return Redirect(sheet_url(campaign, saved["id"], request.query_params.get("embedded") == "1"), status_code=303, headers=HEADERS)
+    return Redirect(sheet_url(campaign, saved["id"], request.query_params.get("fragment") == "1"), status_code=303, headers=HEADERS)
