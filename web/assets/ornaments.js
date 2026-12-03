@@ -1,5 +1,35 @@
 const TAU = Math.PI * 2;
 
+// Each preset defines its silhouette, repeat, and engraving rhythm.
+const presets = [
+  ["rose", "Роза и колючий плющ", "rose", 34, 2, 5],
+  ["daisy", "Ромашка и полевые цветы", "flower", 36, 3, 8],
+  ["acanthus", "Акант · старинный фолиант", "scroll", 41, 2, 3],
+  ["oak", "Дубовые листья · королевский двор", "leaf", 32, 3, 3],
+  ["laurel", "Лавровый венок · победа", "leaf", 23, 2, 4],
+  ["fern", "Папоротник · древний лес", "leaf", 38, 5, 4],
+  ["bramble", "Терновник · проклятая чаща", "thorn", 29, 4, 5],
+  ["ivy", "Плющ · заброшенная крепость", "thorn", 35, 2, 3],
+  ["lily", "Лилия · храм", "flower", 42, 2, 3],
+  ["poppy", "Маки · память", "flower", 38, 2, 4],
+  ["clover", "Клевер · удача", "flower", 25, 3, 3],
+  ["thistle", "Чертополох · болотные тропы", "thorn", 40, 5, 4],
+  ["wheat", "Колосья · праздник урожая", "leaf", 46, 6, 2],
+  ["knot", "Кельтское плетение · клан", "knot", 34, 2, 3],
+  ["braid", "Тройная коса · железные врата", "knot", 40, 3, 4],
+  ["chain", "Цепь · темница", "knot", 20, 1, 4],
+  ["waves", "Волны · морской поход", "scroll", 41, 3, 2],
+  ["embers", "Языки пламени · костёр", "thorn", 25, 3, 2],
+  ["frost", "Иней · зимняя ночь", "star", 39, 2, 6],
+  ["moon", "Лунные знаки · полнолуние", "moon", 34, 2, 4],
+  ["stars", "Созвездия · астрал", "star", 27, 1, 5],
+  ["sun", "Солнце · рассвет", "star", 48, 3, 12],
+  ["rune", "Руны · арканный круг", "rune", 27, 2, 5],
+  ["gates", "Печати · врата подземелья", "rune", 38, 3, 4],
+  ["gems", "Самоцветы · сокровищница", "rune", 22, 1, 3],
+  ["eclipse", "Затмение · ритуал", "moon", 46, 3, 6],
+];
+
 function randomFor(seed) {
   let state = 2166136261;
   for (const character of String(seed)) {
@@ -11,101 +41,105 @@ function randomFor(seed) {
   };
 }
 
-function leaf(ctx, x, y, angle, size, ivy) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(size, size);
+function line(ctx, ...points) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.stroke();
+}
+
+function ellipse(ctx, x, y, width, height, angle = 0, fill = false) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, width, height, angle, 0, TAU);
+  if (fill) ctx.fill();
+  else ctx.stroke();
+}
+
+function petal(ctx, size, pointed) {
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  if (ivy) {
-    ctx.bezierCurveTo(-0.55, -0.45, -0.72, -1, -0.24, -0.79);
-    ctx.lineTo(0, -1.33);
-    ctx.lineTo(0.24, -0.79);
-    ctx.bezierCurveTo(0.72, -1, 0.55, -0.45, 0, 0);
-  } else {
-    ctx.bezierCurveTo(-0.58, -0.38, -0.38, -0.87, 0, -1.13);
-    ctx.bezierCurveTo(0.4, -0.89, 0.54, -0.3, 0, 0);
-  }
-  ctx.fill();
-  ctx.restore();
+  ctx.bezierCurveTo(-size * .72, -size * .25, -size * .44, -size * .8, 0, -size);
+  ctx.bezierCurveTo(size * .44, -size * .8, size * .72, -size * .25, 0, 0);
+  if (pointed) ctx.stroke();
+  else ctx.fill();
 }
 
-function flower(ctx, x, y, size, theme, palette, angle) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = palette.flower;
-  if (theme === "rose") {
-    for (const [count, reach, petal] of [[5, .55, .46], [5, .32, .33]]) {
-      for (let i = 0; i < count; i++) {
-        ctx.rotate(TAU / count);
-        ctx.beginPath();
-        ctx.ellipse(size * reach, 0, size * petal, size * .34, .5, 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = palette.center;
-        ctx.lineWidth = .5;
-        ctx.stroke();
-      }
-      ctx.rotate(.5);
-    }
-  } else {
-    const count = theme === "wild" ? 5 : 8;
+function motif(ctx, family, detail, size, ink, groove) {
+  ctx.strokeStyle = ctx.fillStyle = ink;
+  ctx.lineWidth = .85;
+  if (family === "rose" || family === "flower" || family === "leaf") {
+    const count = family === "leaf" ? detail + 2 : detail;
     for (let i = 0; i < count; i++) {
+      petal(ctx, size, family === "leaf");
       ctx.rotate(TAU / count);
-      ctx.beginPath();
-      ctx.ellipse(size * .58, 0, size * .43, size * (count === 5 ? .24 : .17), 0, 0, TAU);
-      ctx.fill();
     }
-  }
-  ctx.fillStyle = palette.center;
-  ctx.beginPath();
-  ctx.arc(0, 0, size * .24, 0, TAU);
-  ctx.fill();
-  ctx.restore();
-}
-
-function vine(ctx, length, theme, palette, random) {
-  const count = Math.max(1, Math.round(length / 46));
-  const step = length / count;
-  const ivy = theme === "rose";
-  ctx.strokeStyle = ctx.fillStyle = palette.stem;
-  ctx.lineWidth = 1;
-  for (let i = 0; i < count; i++) {
-    const x = i * step;
-    const side = i % 2 ? -1 : 1;
-    const arch = side * (7 + random() * 5);
+    if (family === "rose") {
+      ctx.strokeStyle = groove;
+      ellipse(ctx, 0, 0, size * .43, size * .43);
+      line(ctx, [-size * .19, 0], [0, -size * .22], [size * .26, .5], [0, size * .14]);
+    } else {
+      ellipse(ctx, 0, 0, 1, 1, 0, true);
+    }
+  } else if (family === "knot" || family === "scroll") {
+    for (let i = 0; i < detail; i++) {
+      ctx.rotate(Math.PI / detail);
+      ellipse(ctx, 0, 0, size, size * .46, family === "scroll" ? .26 : 0);
+    }
+  } else if (family === "moon") {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.bezierCurveTo(x + step * .35, arch, x + step * .65, arch, x + step, 0);
+    ctx.arc(0, 0, size * .86, .76, TAU - .76);
+    ctx.quadraticCurveTo(-size * .62, 0, size * .63, size * .59);
     ctx.stroke();
-
-    for (const [offset, direction] of [[.31, -side], [.71, side]]) {
-      const start = x + step * offset;
-      const end = start + step * .14;
-      const tip = direction * (7 + random() * 3);
-      ctx.beginPath();
-      ctx.moveTo(start, arch * .65);
-      ctx.quadraticCurveTo(end - 3, tip * .25, end, tip);
-      ctx.stroke();
-      leaf(ctx, end, tip, direction > 0 ? 2.25 : .65, 3 + random() * 1.6, ivy);
-      if (ivy) {
-        ctx.beginPath();
-        ctx.moveTo(start, arch * .65);
-        ctx.lineTo(start - 3, arch * .65 + direction * 3);
-        ctx.lineTo(start + 2, arch * .65 + direction);
-        ctx.fill();
+    ellipse(ctx, size * .45, 0, 1.1, 1.1, 0, true);
+  } else if (family === "star") {
+    for (let i = 0; i < detail; i++) {
+      line(ctx, [0, -size], [0, 0]);
+      if (detail < 9) line(ctx, [-1.4, -size * .53], [0, -size * .28], [1.4, -size * .53]);
+      ctx.rotate(TAU / detail);
+    }
+    ellipse(ctx, 0, 0, 1.3, 1.3, 0, true);
+  } else {
+    for (let i = 0; i < detail; i++) {
+      ctx.rotate(TAU / detail);
+      if (family === "thorn") {
+        line(ctx, [-size * .4, 0], [0, -size], [size * .12, -size * .22], [size * .32, 0]);
+      } else {
+        line(ctx, [0, -size], [size * .55, 0], [0, size * .48]);
       }
     }
-    if (i % 2 === 0 || random() > .72) {
-      flower(ctx, x + step * .47, arch * .72, 3.7 + random() * 1.8,
-        !ivy && i % 3 === 2 ? "wild" : theme, palette, random() * TAU);
-    }
   }
 }
 
-export function frame(canvas, { theme = "rose", stem = "#9b825c", flower: color = "#bd7478",
-  center = "#e8c48a", seed = "Salt Dice" } = {}) {
+function band(ctx, length, preset, ink, groove, random) {
+  const [, , family, spacing, strands, detail] = preset;
+  const repeats = Math.max(1, Math.round(length / spacing));
+  const step = length / repeats;
+  ctx.lineWidth = .65;
+  for (let i = 0; i < repeats; i++) {
+    const x = i * step;
+    ctx.strokeStyle = ink;
+    for (let j = 0; j < strands; j++) {
+      const bend = 2.5 + j * 1.15 + random() * 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x + step * .16, -bend, x + step * .84, bend, x + step, 0);
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x + step * .16, bend, x + step * .84, -bend, x + step, 0);
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.translate(x + step / 2, 0);
+    ctx.rotate((random() - .5) * .65);
+    motif(ctx, family, detail, 4.5 + random() * 1.35, ink, groove);
+    if (family === "flower" && i % 3 === 2) {
+      ctx.translate(step * .26, -2);
+      motif(ctx, "flower", 5, 2.5, ink, groove);
+    }
+    ctx.restore();
+  }
+}
+
+export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Salt Dice" } = {}) {
   const { width, height } = canvas.getBoundingClientRect();
   if (width < 40 || height < 40) return;
   const scale = Math.min(devicePixelRatio || 1, 2);
@@ -113,24 +147,42 @@ export function frame(canvas, { theme = "rose", stem = "#9b825c", flower: color 
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
-  const palette = { stem, flower: color, center };
-  const padding = 13;
-  const right = width - padding;
-  const bottom = height - padding;
+  const preset = presets.find(([id]) => id === theme) ?? presets[2];
+  const ink = /^#[0-9a-f]{6}$/i.test(tone) ? tone : "#d4ccba";
+  const groove = "#16161e";
+  const inset = 13;
+  const right = width - inset;
+  const bottom = height - inset;
+
+  // The opaque rail overlaps the edge of the illustration, including its corners.
+  ctx.strokeStyle = groove;
+  ctx.lineWidth = 21;
+  ctx.strokeRect(inset, inset, right - inset, bottom - inset);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = .8;
+  for (const offset of [-9, 9]) {
+    ctx.strokeRect(inset + offset, inset + offset, right - inset - offset * 2, bottom - inset - offset * 2);
+  }
+
   const sides = [
-    [padding, padding, right - padding, 0],
-    [right, padding, bottom - padding, Math.PI / 2],
-    [right, bottom, right - padding, Math.PI],
-    [padding, bottom, bottom - padding, -Math.PI / 2],
+    [inset, inset, right - inset, 0], [right, inset, bottom - inset, Math.PI / 2],
+    [right, bottom, right - inset, Math.PI], [inset, bottom, bottom - inset, -Math.PI / 2],
   ];
   sides.forEach(([x, y, length, angle], side) => {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
-    vine(ctx, length, theme, palette, randomFor(seed + "/" + side));
+    band(ctx, length, preset, ink, groove, randomFor(seed + "/" + side));
     ctx.restore();
-    flower(ctx, x, y, 6.2, theme, palette, angle);
   });
+  for (const [x, y] of sides) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = groove;
+    ellipse(ctx, 0, 0, 8, 8, 0, true);
+    motif(ctx, preset[2], preset[5], 6.2, ink, groove);
+    ctx.restore();
+  }
 }
 
 const hero = document.querySelector(".camp-border");
@@ -139,6 +191,8 @@ if (hero) new ResizeObserver(() => frame(hero)).observe(hero);
 const form = document.querySelector("#ornament-controls");
 if (form) {
   const preview = document.querySelector("#ornament-preview");
+  form.elements.theme.replaceChildren(...presets.map(([id, name]) => new Option(name, id)));
+  form.elements.theme.value = "acanthus";
   const draw = () => frame(preview, Object.fromEntries(new FormData(form)));
   new ResizeObserver(draw).observe(preview);
   form.addEventListener("input", draw);

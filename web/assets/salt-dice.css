@@ -306,6 +306,8 @@ body {
 }
 
 .ornament-panel select {
+  width: 100%;
+  min-width: 0;
   font: inherit;
   color: var(--light);
   background: var(--night);
