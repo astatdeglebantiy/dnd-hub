@@ -59,7 +59,7 @@ body {
   min-height: 100svh;
   display: grid;
   align-items: center;
-  background: radial-gradient(ellipse at 70% 65%, #251916 0, transparent 60%), var(--night);
+  background: var(--night);
 }
 
 .camp {
@@ -71,8 +71,6 @@ body {
   min-height: min(690px, 90svh);
   width: min(100% - 6rem, 1280px);
   margin: 3rem auto;
-  border: 1px solid var(--line);
-  background: #0e0f15;
 }
 
 .camp__art {
@@ -80,6 +78,10 @@ body {
   overflow: hidden;
   grid-column: 2;
   grid-row: 1;
+  mask-image:
+    linear-gradient(90deg, transparent, black 22%, black 88%, transparent),
+    linear-gradient(180deg, transparent, black 12%, black 84%, transparent);
+  mask-composite: intersect;
 }
 
 .camp__art img {
@@ -89,15 +91,6 @@ body {
   object-fit: cover;
   object-position: center;
   image-rendering: pixelated;
-}
-
-.camp__art::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: linear-gradient(90deg, #0e0f15 0, transparent 24%),
-              linear-gradient(0deg, #0e0f15a0, transparent 25%);
-  pointer-events: none;
 }
 
 .camp__content {
@@ -125,15 +118,6 @@ body {
   margin: 1.35rem 0 1.1rem;
   font-size: clamp(1.2rem, 2vw, 1.4rem);
   line-height: 1.4;
-}
-
-.camp-border {
-  position: absolute;
-  z-index: 2;
-  inset: -13px;
-  width: calc(100% + 26px);
-  height: calc(100% + 26px);
-  pointer-events: none;
 }
 
 .access {
@@ -172,8 +156,10 @@ body {
     min-height: clamp(14rem, 57vw, 26rem);
   }
 
-  .camp__art::after {
-    background: linear-gradient(0deg, #0e0f15 0, transparent 42%);
+  .camp__art {
+    mask-image:
+      linear-gradient(90deg, transparent, black 8%, black 92%, transparent),
+      linear-gradient(180deg, transparent, black 12%, black 74%, transparent);
   }
 
   .camp__content {

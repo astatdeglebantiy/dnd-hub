@@ -231,9 +231,6 @@ export function frame(canvas, { theme = "acanthus", tone = "#d4ccba", seed = "Sa
   }
 }
 
-const hero = document.querySelector(".camp-border");
-if (hero) new ResizeObserver(() => frame(hero)).observe(hero);
-
 const form = document.querySelector("#ornament-controls");
 if (form) {
   const preview = document.querySelector("#ornament-preview");
