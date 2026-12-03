@@ -16,12 +16,12 @@ class AccountStoreTest(TestCase):
 
     def test_invitation_is_single_use_after_reopen(self) -> None:
         code = self.store.issue_invitation()
-        account = self.store.register_verified_identity(code, "github", "42")
+        account = self.store.register_verified_identity(code, "discord", "42")
         self.store.close()
         reopened = AccountStore(self.path)
         self.addCleanup(reopened.close)
 
-        self.assertEqual(reopened.find("github", "42"), account)
+        self.assertEqual(reopened.find("discord", "42"), account)
         with self.assertRaises(InvalidInvitation):
             reopened.register_verified_identity(code, "google", "42")
         self.assertIsNone(reopened.find("google", "42"))
@@ -33,14 +33,22 @@ class AccountStoreTest(TestCase):
             with self.assertRaises(InvalidInvitation):
                 self.store.register_verified_identity(code, "email", "test@example.org")
         with self.assertRaises(InvalidInvitation):
-            self.store.register_verified_identity("unknown", "github", "5")
+            self.store.register_verified_identity("unknown", "discord", "5")
+
+    def test_disabled_provider_does_not_consume_an_invitation(self) -> None:
+        code = self.store.issue_invitation()
+        with self.assertRaisesRegex(ValueError, "valid provider"):
+            self.store.register_verified_identity(code, "github", "42")  # type: ignore[arg-type]
+
+        account = self.store.register_verified_identity(code, "discord", "42")
+        self.assertEqual(self.store.find("discord", "42"), account)
 
     def test_existing_account_does_not_consume_a_second_invitation(self) -> None:
         code = self.store.issue_invitation()
-        self.store.register_verified_identity(code, "github", "42")
+        self.store.register_verified_identity(code, "discord", "42")
         second_code = self.store.issue_invitation()
         with self.assertRaises(AccountExists):
-            self.store.register_verified_identity(second_code, "github", "42")
+            self.store.register_verified_identity(second_code, "discord", "42")
 
         account = self.store.register_verified_identity(second_code, "google", "42")
         self.assertEqual(account.provider, "google")
@@ -50,7 +58,7 @@ class AccountStoreTest(TestCase):
 
         def register(subject: str) -> bool:
             try:
-                self.store.register_verified_identity(code, "github", subject)
+                self.store.register_verified_identity(code, "discord", subject)
             except InvalidInvitation:
                 return False
             return True

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import lmdb
 
-Provider = Literal["google", "github", "email"]
+Provider = Literal["google", "discord", "email"]
 INVITATION_TTL = 24 * 60 * 60
 
 
@@ -77,7 +77,7 @@ class AccountStore:
 
     @staticmethod
     def _identity_key(provider: Provider, subject: str) -> bytes:
-        if provider not in ("google", "github", "email") or not subject:
+        if provider not in ("google", "discord", "email") or not subject:
             raise ValueError("A valid provider and subject are required")
         identity = json.dumps([provider, subject], ensure_ascii=False).encode("utf-8")
         return b"identity:v1:" + sha256(identity).digest()
