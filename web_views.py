@@ -8,7 +8,7 @@ from litestar.response import Response
 
 WEB = Path(__file__).resolve().parent / "web"
 UI_ASSETS = {}
-for name in ("salt-dice.css", "table.css", "table.js"):
+for name in ("salt-dice.css", "table.css", "table.js", "character.js"):
     content = (WEB / "assets" / name).read_bytes()
     version = sha256(content).hexdigest()[:16]
     UI_ASSETS[name] = (version, content)

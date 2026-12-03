@@ -551,3 +551,11 @@ byId("assistant-role").onsubmit = async event => {
     statusLine.textContent = error.message;
   }
 };
+
+byId("characters-toggle").onclick = event => {
+  const drawer = byId("character-drawer");
+  drawer.hidden = !drawer.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!drawer.hidden));
+  const frame = drawer.querySelector("iframe");
+  if (!drawer.hidden && !frame.hasAttribute("src")) frame.src = frame.dataset.src;
+};

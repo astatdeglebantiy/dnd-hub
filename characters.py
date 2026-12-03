@@ -6,20 +6,23 @@ from litestar.exceptions import HTTPException
 from litestar.response import Redirect, Response
 
 from auth import HEADERS, render, require_origin
+from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS
 from tables import identity
 
 ABILITIES = (("str", "Сила"), ("dex", "Ловкость"), ("con", "Телосложение"),
              ("int", "Интеллект"), ("wis", "Мудрость"), ("cha", "Харизма"))
-TEXT = (("name", "Имя"), ("ancestry", "Раса"), ("class", "Класс"), ("background", "Предыстория"))
+TEXT = (("name", "Имя"), ("ancestry", "Раса"), ("class", "Класс"), ("background", "Предыстория"), ("feat", "Черта"))
 NUMBERS = (("level", "Уровень", 1, 20, 1), ("ac", "Класс доспеха", 0, 99, 10),
            ("hp", "Текущие HP", 0, 9999, 1), ("max_hp", "Максимум HP", 1, 9999, 1))
 NOTES = (("skills", "Навыки и владения"), ("attacks", "Атаки"), ("inventory", "Инвентарь"),
          ("spells", "Заклинания"), ("notes", "Заметки"))
 
 
-def sheet_url(campaign, sheet=None):
+def sheet_url(campaign, sheet=None, embedded=False):
     path = f"/tables/{campaign}/characters"
-    return f"{path}/{sheet}" if sheet else path
+    if sheet:
+        path += f"/{sheet}"
+    return path + ("?embedded=1" if embedded else "")
 
 
 def read_sheet(form):
@@ -42,22 +45,39 @@ def read_sheet(form):
     return data
 
 
-def form_fields(sheet):
-    fields = []
-    for key, label in TEXT:
-        value = escape(sheet.get(key, ""), quote=True)
-        required = " required" if key == "name" else ""
-        fields.append(f'<label>{label}<input name="{key}" value="{value}" maxlength="100"{required}></label>')
-    for key, label, low, high, default in NUMBERS + tuple(
-            (key, name, 1, 30, 10) for key, name in ABILITIES):
-        value = sheet.get(key, default)
-        modifier = f" · {(value - 10) // 2:+d}" if (key, label) in ABILITIES else ""
-        fields.append(f'<label>{label}{modifier}<input type="number" name="{key}" '
-                      f'min="{low}" max="{high}" value="{value}" required></label>')
-    for key, label in NOTES:
-        value = escape(sheet.get(key, ""))
-        fields.append(f'<label class="sheet-notes">{label}<textarea name="{key}" maxlength="2000">{value}</textarea></label>')
-    return "".join(fields)
+def text_field(sheet, key, label):
+    value = escape(sheet.get(key, ""), quote=True)
+    required = " required" if key == "name" else ""
+    entries = {"ancestry": ANCESTRIES, "background": BACKGROUNDS,
+               "class": tuple(name for name, _ in CLASSES), "feat": FEATS}.get(key)
+    source = f' list="choice-{key}"' if entries else ""
+    catalog = ""
+    if entries:
+        hit_dice = dict(CLASSES) if key == "class" else {}
+        options = "".join(f'<option value="{escape(entry, quote=True)}" data-die="{hit_dice.get(entry, "")}"></option>'
+                          for entry in entries)
+        catalog = f'<datalist id="choice-{key}">{options}</datalist>'
+    return (f'<label>{label}<input name="{key}" value="{value}" maxlength="100"'
+            f'{required}{source}></label>{catalog}')
+
+
+def number_field(sheet, key, label, low, high, default):
+    value = sheet.get(key, default)
+    modifier = ((value - 10) // 2) if (key, label) in ABILITIES else None
+    output = f'<output data-ability="{key}">{modifier:+d}</output>' if modifier is not None else ""
+    return (f'<label><span>{label} {output}</span><input type="number" name="{key}" '
+            f'min="{low}" max="{high}" value="{value}" required></label>')
+
+
+def form_sections(sheet):
+    basics = "".join(text_field(sheet, key, label) for key, label in TEXT)
+    level, *combat = NUMBERS
+    basics += number_field(sheet, *level)
+    stats = "".join(number_field(sheet, key, label, 1, 30, 10) for key, label in ABILITIES)
+    stats += "".join(number_field(sheet, *field) for field in combat)
+    notes = "".join(f'<label class="sheet-notes">{label}<textarea name="{key}" maxlength="2000">'
+                    f'{escape(sheet.get(key, ""))}</textarea></label>' for key, label in NOTES)
+    return basics, stats, notes
 
 
 @get("/tables/{campaign:uuid}/characters")
@@ -67,10 +87,12 @@ async def character_list(request: Request, campaign: UUID) -> Response:
         sheets = request.app.state.campaigns.characters(campaign, account)
     except PermissionError:
         raise HTTPException(status_code=404) from None
-    links = "".join(f'<li><a class="campaign-link" href="{sheet_url(campaign, item["id"])}">'
+    embedded = request.query_params.get("embedded") == "1"
+    links = "".join(f'<li><a class="campaign-link" href="{sheet_url(campaign, item["id"], embedded)}">'
                     f'{escape(item["name"])}</a></li>' for item in sheets)
     return render("characters", table=f"/tables/{campaign}", links=links,
-                  create=sheet_url(campaign, "new"))
+                  create=sheet_url(campaign, "new", embedded), mode="embedded-sheet" if embedded else "",
+                  back_hidden="hidden" if embedded else "")
 
 
 @get("/tables/{campaign:uuid}/characters/{sheet:str}")
@@ -81,8 +103,12 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
         data = store.characters(campaign, account, sheet=sheet)
     except (PermissionError, KeyError):
         raise HTTPException(status_code=404) from None
-    return render("character", back=sheet_url(campaign), action=sheet_url(campaign, sheet),
-                  title=escape(data.get("name", "Новый персонаж")), fields=form_fields(data))
+    embedded = request.query_params.get("embedded") == "1"
+    basics, stats, notes = form_sections(data)
+    return render("character", back=sheet_url(campaign, embedded=embedded),
+                  action=sheet_url(campaign, sheet, embedded), title=escape(data.get("name", "Новый персонаж")),
+                  mode="embedded-sheet" if embedded else "", wizard="true" if sheet == "new" else "false",
+                  basics=basics, stats=stats, notes=notes)
 
 
 @post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=131072)
@@ -96,4 +122,4 @@ async def save_character(request: Request, campaign: UUID, sheet: str) -> Respon
         raise HTTPException(status_code=404) from None
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
-    return Redirect(sheet_url(campaign, saved["id"]), status_code=303, headers=HEADERS)
+    return Redirect(sheet_url(campaign, saved["id"], request.query_params.get("embedded") == "1"), status_code=303, headers=HEADERS)

@@ -109,3 +109,16 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
 .token-marker video { width:100%; height:100%; object-fit:cover; pointer-events:none; }
 .token-marker.sticker:has(video) { background:transparent; }
 .token-marker.sticker video { object-fit:contain; }
+
+.character-drawer {
+  position:absolute; inset:0 0 0 auto; width:min(27rem, 94vw); z-index:1;
+  background:var(--panel); border-left:1px solid var(--line);
+}
+.character-drawer iframe { display:block; border:0; width:100%; height:100%; }
+@media (min-width: 780px) {
+  .table-layout:has(.character-drawer:not([hidden])) .map-viewport { right:27rem; }
+}
+@media (max-width: 779px) {
+  .character-drawer { inset:auto 0 0; width:100%; height:54%; border-left:0; border-top:1px solid var(--line); }
+  .table-layout:has(.character-drawer:not([hidden])) .map-viewport { bottom:54%; }
+}

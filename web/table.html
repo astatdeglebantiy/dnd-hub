@@ -9,9 +9,12 @@
 </head>
 <body><main class="table-page">
 <header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1><label for="scene">Сцена</label><select id="scene"></select>
-<a class="campaign-link" href="$characters">Персонажи</a><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="table-panel">Панель</button></header>
+<button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="table-panel">Панель</button></header>
 <p id="status" role="status">Подключение…</p>
 <div class="table-layout">
+<section id="character-drawer" class="character-drawer" hidden aria-label="Листы персонажей">
+  <iframe title="Листы персонажей" data-src="$characters?embedded=1"></iframe>
+</section>
 <div id="viewport" class="map-viewport" aria-label="Карта кампании">
   <div id="board"></div>
   <div class="map-controls">
