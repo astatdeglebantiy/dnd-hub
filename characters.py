@@ -6,7 +6,7 @@ from litestar.exceptions import HTTPException
 from litestar.response import Redirect, Response
 
 from auth import HEADERS, render, require_origin
-from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS
+from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS, character_guide
 from tables import identity
 from web_views import TEMPLATES
 
@@ -50,6 +50,7 @@ def read_sheet(form):
         data[key] = value
     if data["hp"] > data["max_hp"]:
         raise ValueError("Текущие HP превышают максимум.")
+    data["guide"] = character_guide(data)
     return data
 
 
@@ -114,7 +115,10 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
     basics, stats, notes = form_sections(data)
     return render_character("character", fragment, back=sheet_url(campaign, fragment=fragment),
                             action=sheet_url(campaign, sheet, fragment), title=escape(data.get("name", "Новый персонаж")),
-                            wizard="true" if sheet == "new" else "false", basics=basics, stats=stats, notes=notes)
+                            wizard="true" if sheet == "new" else "false", basics=basics, stats=stats, notes=notes,
+                            sheet_id=escape(data.get("id", ""), quote=True),
+                            actor=escape(data.get("name", ""), quote=True),
+                            guide=escape(data.get("guide") or character_guide(data)))
 
 
 @post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=131072)

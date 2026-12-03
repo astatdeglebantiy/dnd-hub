@@ -1,10 +1,17 @@
+let characterFormId = 0;
 function initCharacterForm(form) {
+  const suffix = ++characterFormId;
+  for (const input of form.querySelectorAll("input[list]")) {
+    const source = form.querySelector("#" + input.getAttribute("list"));
+    source.id += "-" + suffix;
+    input.setAttribute("list", source.id);
+  }
   const fields = form.elements;
   const sections = [...form.querySelectorAll("[data-section]")];
   const steps = [...form.querySelectorAll("[data-step]")];
-  const back = document.querySelector("#step-back");
-  const next = document.querySelector("#step-next");
-  const save = document.querySelector("#sheet-save");
+  const back = form.querySelector('[data-control="step-back"]');
+  const next = form.querySelector('[data-control="step-next"]');
+  const save = form.querySelector('[data-control="sheet-save"]');
 
   for (const output of form.querySelectorAll("[data-ability]")) {
     const input = fields.namedItem(output.dataset.ability);
@@ -16,15 +23,15 @@ function initCharacterForm(form) {
     });
   }
 
-  const suggest = document.querySelector("#suggest-hp");
+  const suggest = form.querySelector('[data-control="suggest-hp"]');
   suggest.hidden = false;
   suggest.onclick = () => {
     const name = fields.namedItem("class").value;
-    const die = Number([...document.querySelectorAll("#choice-class option")]
+    const die = Number([...fields.namedItem("class").list.options]
       .find(option => option.value === name)?.dataset.die);
     const level = fields.namedItem("level").valueAsNumber;
     const con = fields.namedItem("con").valueAsNumber;
-    const status = document.querySelector("#hp-status");
+    const status = form.querySelector('[data-control="hp-status"]');
     if (!die || !fields.namedItem("level").checkValidity() || !fields.namedItem("con").checkValidity()) {
       status.textContent = "Выбери класс из списка, уровень и Телосложение.";
       return;
@@ -73,5 +80,5 @@ function initCharacterForm(form) {
   }
 }
 
-const standaloneCharacterForm = document.querySelector("#character-form");
+const standaloneCharacterForm = document.querySelector(".character-sheet-form");
 if (standaloneCharacterForm) initCharacterForm(standaloneCharacterForm);

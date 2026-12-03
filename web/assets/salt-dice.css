@@ -332,3 +332,5 @@ body {
 }
 .sheet-steps button[aria-current=step] { border-color:var(--ember); color:var(--ember); }
 .sheet-fields output { color:var(--ember); }
+.character-guide { padding:.55rem .75rem; border:1px solid var(--line); border-radius:.4rem; }
+.character-guide p { white-space:pre-line; margin:.45rem 0 0; }

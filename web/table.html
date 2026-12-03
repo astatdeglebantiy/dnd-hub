@@ -10,14 +10,19 @@
 </head>
 <body><main class="table-page">
 <header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1><label for="scene">Сцена</label><select id="scene"></select>
-<button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="table-panel">Панель</button></header>
+<button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="notes-toggle" type="button" aria-expanded="false" aria-controls="notes-window">Заметки</button><button id="workspace-home" type="button">К началу</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="settings-window">Настройки карты</button></header>
 <p id="status" role="status">Подключение…</p>
-<div class="table-layout">
-<section id="character-drawer" class="character-drawer" hidden aria-label="Листы персонажей" data-src="$characters?fragment=1">
-  <div class="character-pane-header"><button id="characters-close" type="button">Закрыть листы</button></div>
-  <p id="character-pane-status" role="status"></p>
-  <div id="character-pane-content" class="auth-panel character-panel"></div>
+<div id="workspace-scroll" class="table-layout">
+<div id="workspace" class="workspace">
+<section id="character-drawer" class="workspace-window character-drawer" data-window="characters" hidden aria-label="Листы персонажей" data-src="$characters?fragment=1">
+  <header class="window-title"><strong>Персонажи</strong>
+    <button id="characters-new-window" type="button">Ещё окно</button>
+    <button id="characters-close" type="button">Закрыть</button></header>
+  <p class="character-pane-status" role="status"></p>
+  <div class="character-pane-content auth-panel character-panel"></div>
 </section>
+<section id="map-window" class="workspace-window map-window" data-window="map">
+<header class="window-title"><strong>Карта</strong></header>
 <div id="viewport" class="map-viewport" aria-label="Карта кампании">
   <div id="board"></div>
   <div class="map-controls">
@@ -34,6 +39,9 @@
   </div>
 <div id="fog-banner" class="fog-banner" hidden><span id="fog-hint"></span><button id="fog-done" type="button">Готово</button></div>
 </div>
+</section>
+<section id="settings-window" class="workspace-window settings-window" data-window="settings" hidden>
+<header class="window-title"><strong>Настройки карты</strong><button id="settings-close" type="button">Закрыть</button></header>
 <aside id="table-panel">
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
 <section class="piece-inspector" aria-label="Выбранная фишка">
@@ -84,5 +92,18 @@
 </form>
 <button id="invite">Пригласить игрока</button><output id="code"></output>
 </div>
-</section></aside>
-</div></main></body></html>
+</section></aside></section>
+<section id="notes-window" class="workspace-window notes-window" data-window="notes" hidden>
+  <header class="window-title"><strong>Личные заметки</strong><button id="notes-close" type="button">Закрыть</button></header>
+  <label class="notes-field">Заметки кампании<textarea id="workspace-notes" maxlength="16000"></textarea></label>
+</section>
+</div></div>
+<section class="dice-tray" aria-label="Общие броски">
+  <form id="dice-form">
+    <label>Бросок <input id="dice-expression" aria-label="Формула броска" value="1d20" maxlength="12" required></label>
+    <button>Бросить</button>
+  </form>
+  <p id="dice-actor"></p>
+  <ol id="dice-feed" aria-live="polite"></ol>
+</section>
+</main></body></html>

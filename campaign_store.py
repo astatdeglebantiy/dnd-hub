@@ -228,6 +228,28 @@ class CampaignStore:
             tx.put(key, str(value).encode())
         return value
 
+    @staticmethod
+    def roll_dice(tx, campaign, account, role, action):
+        expression = action.get("expression")
+        match = re.fullmatch(r"(\d{0,2})[dD](\d{1,4})([+-]\d{1,3})?", expression) if isinstance(expression, str) else None
+        if not match:
+            raise ValueError("Введи бросок в формате 1d20 или 2d6+3.")
+        count, sides, adjustment = match.groups()
+        count, sides, adjustment = int(count or 1), int(sides), int(adjustment or 0)
+        if not 1 <= count <= 50 or not 2 <= sides <= 1000:
+            raise ValueError("От 1 до 50 кубиков, от 2 до 1000 граней.")
+        character = None
+        sheet_id = action.get("character")
+        if sheet_id:
+            sheets = json.loads(tx.get(b"characters:" + campaign.bytes) or b"{}")
+            sheet = sheets.get(sheet_id) if isinstance(sheet_id, str) else None
+            if not sheet or (role != b"gm" and sheet["owner"] != str(account)):
+                raise PermissionError
+            character = sheet["name"]
+        values = [secrets.randbelow(sides) + 1 for _ in range(count)]
+        return {"id": str(uuid4()), "account": str(account), "character": character,
+                "expression": expression, "values": values, "total": sum(values) + adjustment}
+
     def board(self, campaign: UUID, account: UUID, action: dict | None = None, scene: str | None = None) -> dict:
         with self._environment.begin(write=action is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -247,6 +269,8 @@ class CampaignStore:
             settings_key = b"grid:" + scope
             grid = json.loads(tx.get(settings_key) or b'{"columns":24,"rows":16,"image":""}')
             fog = self.fog_cells(tx, scope)
+            roll_key = b"rolls:" + scope
+            rolls = json.loads(tx.get(roll_key) or b"[]")
             ink_key = b"ink:" + scope
             strokes = json.loads(tx.get(ink_key) or b"{}")
             if action is not None:
@@ -301,6 +325,9 @@ class CampaignStore:
                     else:
                         raise ValueError("Выбери режим тумана.")
                     tx.put(b"fog:" + scope, json.dumps(sorted(fog)).encode())
+                elif kind == "roll":
+                    rolls = (rolls + [self.roll_dice(tx, campaign, account, role, action)])[-30:]
+                    tx.put(roll_key, json.dumps(rolls, ensure_ascii=False).encode())
                 elif kind == "draw":
                     points = action.get("points")
                     if not isinstance(points, list) or not 2 <= len(points) <= 256 or len(strokes) >= 300:
@@ -364,7 +391,7 @@ class CampaignStore:
                                    max(p[0] for p in stroke["points"]) + 0.001,
                                    max(p[1] for p in stroke["points"]) + 0.001)}
             return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid,
-                    "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog),
+                    "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog), "rolls": rolls,
                     "revision": self.revision(tx, advance=action is not None)}
 
     @staticmethod

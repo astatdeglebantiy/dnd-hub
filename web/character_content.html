@@ -1,7 +1,7 @@
     <a class="auth-back" href="$back">← Персонажи</a>
     <h1>$title</h1>
     <p>D&amp;D 5e · 2014</p>
-    <form id="character-form" method="post" action="$action" data-wizard="$wizard">
+    <form class="character-sheet-form" data-sheet="$sheet_id" data-name="$actor" method="post" action="$action" data-wizard="$wizard">
       <nav class="sheet-steps" aria-label="Этапы создания" hidden>
         <button type="button" data-step="0">Концепция</button>
         <button type="button" data-step="1">Характеристики</button>
@@ -9,13 +9,14 @@
       </nav>
       <fieldset data-section><legend>Концепция</legend><div class="sheet-fields">$basics</div></fieldset>
       <fieldset data-section><legend>Характеристики и здоровье</legend><div class="sheet-fields">$stats</div>
-        <button id="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
-        <p id="hp-status" role="status"></p>
+        <button data-control="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
+        <p data-control="hp-status" role="status"></p>
       </fieldset>
       <fieldset data-section><legend>Снаряжение и способности</legend><div class="sheet-fields">$notes</div></fieldset>
+      <details class="character-guide" open><summary>Автозаметки персонажа</summary><p>$guide</p></details>
       <div class="sheet-actions">
-        <button id="step-back" type="button" hidden>Назад</button>
-        <button id="step-next" type="button" hidden>Далее</button>
-        <button id="sheet-save">Сохранить лист</button>
+        <button data-control="step-back" type="button" hidden>Назад</button>
+        <button data-control="step-next" type="button" hidden>Далее</button>
+        <button data-control="sheet-save">Сохранить лист</button>
       </div>
     </form>

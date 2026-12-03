@@ -117,10 +117,6 @@ for (const id of ["select-tool", "pan", "ruler", "pencil"]) {
 for (const [id, ratio] of [["zoom-in", 1.2], ["zoom-out", 1 / 1.2]]) {
   byId(id).onclick = () => zoomAt(camera.scale * ratio, viewport.clientWidth / 2, viewport.clientHeight / 2);
 }
-byId("panel-toggle").onclick = event => {
-  const open = byId("table-panel").classList.toggle("open");
-  event.currentTarget.setAttribute("aria-expanded", String(open));
-};
 byId("scene").onchange = event => { if (event.target.value) changeScene(event.target.value); };
 byId("scene-form").onsubmit = async event => {
   event.preventDefault();
@@ -143,8 +139,7 @@ for (const button of document.querySelectorAll("[data-fog]")) {
     pending = null;
     tool = "fog";
     updateTools();
-    byId("table-panel").classList.remove("open");
-    byId("panel-toggle").setAttribute("aria-expanded", "false");
+    setWorkspaceWindow(byId("settings-window"), false);
   };
 }
 byId("undo").onclick = () => { if (ready && state?.scene) saveToken({kind: "undo"}); };
@@ -322,6 +317,8 @@ function draw(snapshot) {
     pending = null;
   }
   state = snapshot;
+  restoreWorkspace(snapshot.account);
+  showRolls(snapshot.rolls || []);
   byId("account").textContent = state.account;
   if (!grid) {
     board.replaceChildren();
@@ -472,8 +469,7 @@ byId("place").onsubmit = event => {
     size: Number(byId("size").value), sticker: byId("sticker").checked, color: byId("color").value,
   };
   choices.value = "";
-  byId("table-panel").classList.remove("open");
-  byId("panel-toggle").setAttribute("aria-expanded", "false");
+  setWorkspaceWindow(byId("settings-window"), false);
   statusLine.textContent = "Выбери клетку для новой фишки.";
 };
 byId("invite").onclick = async () => {
@@ -552,58 +548,194 @@ byId("assistant-role").onsubmit = async event => {
   }
 };
 
-const characterDrawer = byId("character-drawer");
-const characterContent = byId("character-pane-content");
-const characterStatus = byId("character-pane-status");
-let characterRequest;
+const workspace = byId("workspace");
+const workspaceScroll = byId("workspace-scroll");
+const workspaceNotes = byId("workspace-notes");
+let workspaceKey;
+let stacking = 1;
+let extraSheet = 0;
+let activeSheet = null;
+let activeSheetName = "";
+const toggles = {
+  "settings-window": "panel-toggle", "notes-window": "notes-toggle", "character-drawer": "characters-toggle",
+};
 
-function showCharacters(open) {
-  characterDrawer.hidden = !open;
-  byId("characters-toggle").setAttribute("aria-expanded", String(open));
-  if (open && !characterContent.hasChildNodes()) loadCharacter(characterDrawer.dataset.src);
+function storeLayout() {
+  if (!workspaceKey) return;
+  const layout = {};
+  for (const window of workspace.querySelectorAll("[data-window]")) {
+    layout[window.dataset.window] = [window.style.left, window.style.top];
+  }
+  try { localStorage.setItem(workspaceKey, JSON.stringify(layout)); } catch {}
 }
 
-async function loadCharacter(url, options) {
-  characterRequest?.abort();
-  const request = new AbortController();
-  characterRequest = request;
-  characterStatus.textContent = options ? "Сохраняю…" : "Загрузка…";
+function restoreWorkspace(account) {
+  const key = "salt-workspace:" + path + ":" + account;
+  if (workspaceKey === key) return;
+  workspaceKey = key;
   try {
-    const response = await fetch(url, {...options, signal: request.signal});
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.detail || "Не удалось открыть лист.");
+    const layout = JSON.parse(localStorage.getItem(key) || "{}");
+    for (const window of workspace.querySelectorAll("[data-window]")) {
+      const position = layout[window.dataset.window];
+      if (Array.isArray(position)) [window.style.left, window.style.top] = position;
     }
-    if (response.headers.get("X-Salt-Dice-Fragment") !== "character") {
-      throw new Error("Сервер не вернул лист. Обнови страницу стола.");
-    }
-    const markup = await response.text();
-    if (request.signal.aborted) return;
-    characterContent.innerHTML = markup;
-    const form = characterContent.querySelector("#character-form");
-    if (form) initCharacterForm(form);
-    characterStatus.textContent = options ? "Лист сохранён." : "";
-  } catch (error) {
-    if (!request.signal.aborted) characterStatus.textContent = error.message;
+    workspaceNotes.value = localStorage.getItem(key + ":notes") || "";
+  } catch {}
+}
+
+workspaceNotes.oninput = () => {
+  if (!workspaceKey) return;
+  try { localStorage.setItem(workspaceKey + ":notes", workspaceNotes.value); } catch {}
+};
+
+function setWorkspaceWindow(window, open) {
+  window.hidden = !open;
+  if (open) {
+    window.style.zIndex = ++stacking;
+    window.scrollIntoView({block: "nearest", inline: "nearest"});
+  }
+  const button = byId(toggles[window.id]);
+  if (button) button.setAttribute("aria-expanded", String(open));
+}
+
+function registerWindow(window) {
+  window.addEventListener("pointerdown", () => { window.style.zIndex = ++stacking; });
+  const title = window.querySelector(".window-title");
+  let drag;
+  title.onpointerdown = event => {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    drag = {id: event.pointerId, x: event.clientX - window.offsetLeft,
+      y: event.clientY - window.offsetTop, sx: workspaceScroll.scrollLeft, sy: workspaceScroll.scrollTop};
+    title.setPointerCapture(event.pointerId);
+  };
+  title.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    const x = event.clientX - drag.x + workspaceScroll.scrollLeft - drag.sx;
+    const y = event.clientY - drag.y + workspaceScroll.scrollTop - drag.sy;
+    window.style.left = Math.min(workspace.clientWidth - 130, Math.max(0, x)) + "px";
+    window.style.top = Math.min(workspace.clientHeight - 48, Math.max(0, y)) + "px";
+  };
+  title.onlostpointercapture = () => { if (drag) storeLayout(); drag = null; };
+}
+
+for (const window of workspace.querySelectorAll(".workspace-window")) registerWindow(window);
+for (const id of ["settings", "notes"]) {
+  const window = byId(id + "-window");
+  byId(toggles[window.id]).onclick = () => setWorkspaceWindow(window, window.hidden);
+  byId(id + "-close").onclick = () => setWorkspaceWindow(window, false);
+}
+byId("workspace-home").onclick = () => workspaceScroll.scrollTo(0, 0);
+
+function showRolls(rolls) {
+  const entries = rolls.slice(-5).reverse().map(roll => {
+    const item = document.createElement("li");
+    const actor = roll.character || "Игрок " + roll.account.slice(0, 6);
+    item.textContent = `${actor} · ${roll.expression} → ${roll.total}`;
+    item.title = roll.values.join(" + ");
+    return item;
+  });
+  const feed = byId("dice-feed");
+  if (feed.dataset.last !== rolls.at(-1)?.id) {
+    feed.replaceChildren(...entries);
+    feed.dataset.last = rolls.at(-1)?.id || "";
   }
 }
 
-byId("characters-toggle").onclick = () => showCharacters(characterDrawer.hidden);
-byId("characters-close").onclick = () => showCharacters(false);
-characterContent.addEventListener("click", event => {
-  const anchor = event.target.closest("a");
-  if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+byId("dice-form").onsubmit = async event => {
   event.preventDefault();
-  if (anchor.hasAttribute("data-character-close")) showCharacters(false);
-  else loadCharacter(anchor.href);
-});
-characterContent.addEventListener("submit", async event => {
-  event.preventDefault();
+  if (!ready || !state?.scene) return;
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    await loadCharacter(event.target.action, {method: "POST", body: new URLSearchParams(new FormData(event.target))});
+    const snapshot = await post("tokens", {
+      kind:"roll", expression:byId("dice-expression").value.trim(), character:activeSheet,
+    });
+    if (snapshot.scene === state?.scene) draw(snapshot);
+  } catch (error) {
+    statusLine.textContent = error.message;
   } finally {
     if (button) button.disabled = false;
   }
-});
+};
+
+const characterDrawer = byId("character-drawer");
+function setupCharacterWindow(window) {
+  const content = window.querySelector(".character-pane-content");
+  const status = window.querySelector(".character-pane-status");
+  let currentRequest;
+  function focusSheet() {
+    const form = content.querySelector(".character-sheet-form");
+    activeSheet = form?.dataset.sheet || null;
+    activeSheetName = form?.dataset.name || "";
+    byId("dice-actor").textContent = activeSheetName ? "Бросок: " + activeSheetName : "Бросок от игрока";
+  }
+  window.addEventListener("focusin", focusSheet);
+  window.addEventListener("pointerdown", focusSheet);
+  async function load(url, options) {
+    currentRequest?.abort();
+    const request = new AbortController();
+    currentRequest = request;
+    status.textContent = options ? "Сохраняю…" : "Загрузка…";
+    try {
+      const response = await fetch(url, {...options, signal: request.signal});
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.detail || "Не удалось открыть лист.");
+      }
+      if (response.headers.get("X-Salt-Dice-Fragment") !== "character") {
+        throw new Error("Сервер не вернул лист. Обнови страницу стола.");
+      }
+      const markup = await response.text();
+      if (request.signal.aborted) return;
+      content.innerHTML = markup;
+      const form = content.querySelector(".character-sheet-form");
+      if (form) initCharacterForm(form);
+      focusSheet();
+      status.textContent = options ? "Лист сохранён." : "";
+    } catch (error) {
+      if (!request.signal.aborted) status.textContent = error.message;
+    }
+  }
+  content.addEventListener("click", event => {
+    const anchor = event.target.closest("a");
+    if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (anchor.hasAttribute("data-character-close")) setWorkspaceWindow(window, false);
+    else load(anchor.href);
+  });
+  content.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    if (button) button.disabled = true;
+    try {
+      await load(event.target.action, {method: "POST", body: new URLSearchParams(new FormData(event.target))});
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+  return () => { if (!content.hasChildNodes()) load(characterDrawer.dataset.src); };
+}
+
+const openCharacterList = setupCharacterWindow(characterDrawer);
+byId("characters-toggle").onclick = () => {
+  setWorkspaceWindow(characterDrawer, characterDrawer.hidden);
+  if (!characterDrawer.hidden) openCharacterList();
+};
+byId("characters-close").onclick = () => setWorkspaceWindow(characterDrawer, false);
+byId("characters-new-window").onclick = () => {
+  if (workspace.querySelectorAll(".extra-sheet-window").length >= 8) {
+    statusLine.textContent = "Можно открыть до восьми дополнительных листов.";
+    return;
+  }
+  const window = document.createElement("section");
+  window.className = "workspace-window character-drawer extra-sheet-window";
+  window.style.left = Math.max(0, workspaceScroll.scrollLeft + 30 + (++extraSheet % 6) * 35) + "px";
+  window.style.top = workspaceScroll.scrollTop + 28 + (extraSheet % 6) * 35 + "px";
+  window.innerHTML = '<header class="window-title"><strong>Лист персонажа</strong><button type="button">Закрыть</button></header>'
+    + '<p class="character-pane-status" role="status"></p><div class="character-pane-content auth-panel character-panel"></div>';
+  workspace.append(window);
+  registerWindow(window);
+  window.querySelector("button").onclick = () => window.remove();
+  setWorkspaceWindow(window, true);
+  setupCharacterWindow(window)();
+};
