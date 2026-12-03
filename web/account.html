@@ -12,6 +12,19 @@
     <a class="auth-back" href="/">Salt Dice</a>
     <h1>Аккаунт</h1>
     <p>Ты вошёл через $provider.</p>
+    <h2>Мои кампании</h2>
+    <ul>$campaigns</ul>
+    <form method="post" action="/tables">
+      <label for="name">Название новой кампании</label>
+      <input id="name" name="name" required maxlength="100">
+      <button>Создать игровой стол</button>
+    </form>
+    <form method="post" action="/tables/join">
+      <label for="code">Код стола от мастера</label>
+      <input id="code" name="code" required autocomplete="off">
+      <button>Присоединиться</button>
+    </form>
+    <hr>
     <form method="post" action="/auth/logout">
       <button type="submit">Выйти</button>
     </form>

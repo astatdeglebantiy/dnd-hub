@@ -1,0 +1,13 @@
+.table-page { max-width: 100rem; margin: auto; padding: clamp(.9rem,3vw,3rem); }
+.table-page h1 { overflow-wrap: anywhere; }
+.table-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(14rem,19rem); gap:1.5rem; }
+.board-scroll { overflow:auto; max-height:75vh; align-self:start; border:1px solid var(--line); }
+#board { --cell:44px; display:grid; grid-template-columns:repeat(24,var(--cell)); width:max-content; background:#191c20; }
+#board button { width:var(--cell); height:var(--cell); padding:2px; border:solid #393a3e; border-width:0 1px 1px 0; background:transparent; color:var(--light); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#board button.occupied { background:#483629; color:#f1d6aa; }
+#board button:focus-visible, #board button.selected { outline:2px solid var(--ember); outline-offset:-2px; }
+.table-layout aside :is(form,label,code,output) { display:block; margin:.5rem 0; overflow-wrap:anywhere; }
+.table-layout aside :is(input,button,select) { width:100%; padding:.5rem; background:#211c1a; color:var(--light); border:1px solid var(--line); font:inherit; }
+.table-layout aside button {cursor:pointer;}
+@media(max-width:760px){ .table-layout {grid-template-columns:minmax(0,1fr);} .board-scroll{max-height:52vh;} }
+#board { background-size:100% 100%; background-repeat:no-repeat; }

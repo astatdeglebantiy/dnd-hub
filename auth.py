@@ -1,6 +1,8 @@
 import logging
 import smtplib
 from asyncio import to_thread
+from html import escape
+from uuid import UUID
 from pathlib import Path
 from string import Template
 from typing import cast
@@ -202,7 +204,9 @@ async def account_page(request: Request) -> Response:
     session = current_session(request)
     if not session:
         return Redirect("/login", status_code=303, headers=HEADERS)
-    return render("account", provider=LABELS[session["provider"]])
+    campaigns = request.app.state.campaigns.memberships(UUID(session["account_id"]))
+    links = "".join(f'<li><a href="/tables/{c.id}">{escape(c.name)}</a></li>' for c in campaigns)
+    return render("account", provider=LABELS[session["provider"]], campaigns=links)
 
 
 @post("/auth/logout", status_code=303, include_in_schema=False)

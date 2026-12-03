@@ -1,0 +1,138 @@
+from html import escape
+from uuid import UUID
+
+from litestar import Request, WebSocket, get, post, websocket
+from litestar.exceptions import HTTPException, WebSocketDisconnect
+from litestar.params import FromPath
+from litestar.response import Redirect, Response
+from litestar.router import Router
+
+from auth import HEADERS, SESSION_COOKIE, current_session, render, require_origin
+
+
+def identity(request: Request) -> UUID:
+    session = current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Войди в аккаунт.")
+    return UUID(session["account_id"])
+
+
+def table_url(campaign: UUID) -> str:
+    return f"/tables/{campaign}"
+
+
+@post("/tables", request_max_body_size=4096)
+async def create(request: Request) -> Response:
+    require_origin(request)
+    account = identity(request)
+    form = await request.form()
+    try:
+        campaign = request.app.state.campaigns.create(str(form.get("name", "")), account)
+    except ValueError as error:
+        return render("table_message", message=str(error))
+    return Redirect(table_url(campaign.id), status_code=303, headers=HEADERS)
+
+
+@post("/tables/join", request_max_body_size=4096)
+async def join(request: Request) -> Response:
+    require_origin(request)
+    account = identity(request)
+    form = await request.form()
+    try:
+        campaign = request.app.state.campaigns.join(account, str(form.get("code", "")).strip())
+    except ValueError as error:
+        return render("table_message", message=str(error))
+    return Redirect(table_url(campaign), status_code=303, headers=HEADERS)
+
+
+@get("/tables/{campaign:uuid}")
+async def table(request: Request, campaign: FromPath[UUID]) -> Response:
+    if not current_session(request):
+        return Redirect("/login", status_code=303, headers=HEADERS)
+    store = request.app.state.campaigns
+    try:
+        board = store.board(campaign, identity(request))
+    except PermissionError:
+        raise HTTPException(status_code=404)
+    return render("table", title=escape(store.get(campaign).name), gm="" if board["role"] == "gm" else "hidden")
+
+
+@post("/tables/{campaign:uuid}/invite")
+async def invite(request: Request, campaign: FromPath[UUID]) -> Response:
+    require_origin(request)
+    try:
+        code = request.app.state.campaigns.invite(campaign, identity(request))
+    except PermissionError:
+        raise HTTPException(status_code=403)
+    return Response({"code": code}, headers=HEADERS)
+
+
+@post("/tables/{campaign:uuid}/tokens", request_max_body_size=4096)
+async def edit(request: Request, campaign: FromPath[UUID], data: dict) -> Response:
+    require_origin(request)
+    try:
+        board = request.app.state.campaigns.board(campaign, identity(request), data)
+    except PermissionError:
+        raise HTTPException(status_code=403)
+    except (TypeError, ValueError, AttributeError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return Response(board, headers=HEADERS)
+
+
+@websocket("/tables/{campaign:uuid}/live")
+async def live(socket: WebSocket, campaign: FromPath[UUID]) -> None:
+    if socket.headers.get("origin") != socket.app.state.auth_origin:
+        await socket.close(code=1008)
+        return
+    token = socket.cookies.get(SESSION_COOKIE, "")
+    previous = None
+    try:
+        while True:
+            session = socket.app.state.auth.get("session", token)
+            if not session:
+                await socket.close(code=1008)
+                return
+            try:
+                board = socket.app.state.campaigns.board(campaign, UUID(session["account_id"]))
+            except PermissionError:
+                await socket.close(code=1008)
+                return
+            if previous is None:
+                await socket.accept()
+            if board != previous:
+                await socket.send_json(board)
+                previous = board
+            if await socket.receive_text() != "sync":
+                await socket.close(code=1008)
+                return
+    except WebSocketDisconnect:
+        pass
+
+
+@post("/tables/{campaign:uuid}/map", request_max_body_size=4 * 1024 * 1024)
+async def upload_map(request: Request, campaign: FromPath[UUID]) -> Response:
+    require_origin(request)
+    account = identity(request)
+    try:
+        request.app.state.campaigns.map_image(campaign, account, await request.body())
+    except PermissionError:
+        raise HTTPException(status_code=403)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return Response({"saved": True}, headers=HEADERS)
+
+
+@get("/tables/{campaign:uuid}/map")
+async def map_image(request: Request, campaign: FromPath[UUID]) -> Response:
+    try:
+        image = request.app.state.campaigns.map_image(campaign, identity(request))
+    except PermissionError:
+        raise HTTPException(status_code=404)
+    if not image:
+        raise HTTPException(status_code=404)
+    return Response(image, media_type="image/webp", headers={
+        **HEADERS, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
+
+
+tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map])
