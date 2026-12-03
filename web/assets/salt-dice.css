@@ -285,3 +285,16 @@ body {
 .ornament-panel .ornament-toggle input {
   accent-color: var(--ember);
 }
+
+.auth-back, .campaign-link {
+  display:inline-flex; align-items:center; width:fit-content; min-height:2.15rem;
+  border-radius:.35rem; padding:.15rem .55rem;
+  color:var(--ember); text-decoration:none;
+  border:1px solid transparent; transition:background-color .15s, border-color .15s;
+}
+.auth-back:hover, .campaign-link:hover {
+  background:#31241c; border-color:var(--line);
+}
+.campaign-link { background:#211c1a; border-color:var(--line); }
+.auth-panel ul:has(.campaign-link) { list-style:none; padding:0; display:grid; gap:.4rem; }
+.auth-panel form[hidden] { display:none; }

@@ -367,6 +367,22 @@ class CampaignStore:
                     "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog),
                     "revision": self.revision(tx, advance=action is not None)}
 
+    @staticmethod
+    def media_type(payload):
+        if payload[4:8] == b"ftyp":
+            return "video/mp4"
+        if payload.startswith(b"\x1a\x45\xdf\xa3") and b"webm" in payload[:4096]:
+            return "video/webm"
+        if payload[:6] in (b"GIF87a", b"GIF89a"):
+            return "image/gif"
+        if payload.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "image/png"
+        if payload.startswith(b"\xff\xd8\xff"):
+            return "image/jpeg"
+        if payload.startswith(b"RIFF") and payload[8:12] == b"WEBP":
+            return "image/webp"
+        raise ValueError("Выбери PNG, JPEG, GIF, WebP, MP4 или WebM.")
+
     def map_image(self, campaign, account, image=None, scene=None, token=None):
         with self._environment.begin(write=image is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -385,23 +401,23 @@ class CampaignStore:
                 if token not in tokens or (role == b"player" and (tokens[token].get("hidden") or self.token_in_fog(fog, tokens[token]))):
                     raise PermissionError
             if image is not None:
-                if not (image[:6] in (b"GIF87a", b"GIF89a") or
-                        image.startswith(b"\x89PNG\r\n\x1a\n") or
-                        image.startswith(b"\xff\xd8\xff") or
-                        (image.startswith(b"RIFF") and image[8:12] == b"WEBP")):
-                    raise ValueError("Выбери PNG, JPEG, GIF или WebP.")
+                media_type = self.media_type(image)
                 digest = sha256(image).hexdigest()
                 if token is None:
                     grid = json.loads(tx.get(grid_key) or b'{"columns":24,"rows":16}')
                     grid["image"] = digest
+                    grid["media_type"] = media_type
                     tx.put(grid_key, json.dumps(grid).encode())
                 else:
                     tokens[token]["image"] = digest
+                    tokens[token]["media_type"] = media_type
                     tx.put(board_key, json.dumps(tokens).encode())
                 tx.put(key, image)
                 self.revision(tx, advance=True)
             raw = tx.get(key)
             if token is None and fog and raw is not None:
+                if self.media_type(raw).startswith("video/"):
+                    return None
                 grid = json.loads(tx.get(grid_key))
                 try:
                     return self.masked_image(raw, fog, grid["columns"], grid["rows"])

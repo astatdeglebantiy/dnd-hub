@@ -11,12 +11,12 @@
   <main class="auth-panel">
     <a class="auth-back" href="/">Salt Dice</a>
     <h1>Аккаунт</h1>
-    <p>Ты вошёл через $provider.</p>
+    <p>$provider</p>
     <p>Роль в сообществе — $community_role</p>
     <p>ID аккаунта <code>$account_id</code></p>
     <h2>Мои кампании</h2>
     <ul>$campaigns</ul>
-    <form method="post" action="/tables">
+    <form method="post" action="/tables" $create_hidden>
       <label for="name">Название новой кампании</label>
       <input id="name" name="name" required maxlength="100">
       <button>Создать игровой стол</button>

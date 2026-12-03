@@ -254,6 +254,28 @@ async function post(action, data) {
   return response.json();
 }
 
+function updateMedia(container, source, isVideo) {
+  const tag = isVideo ? "video" : "img";
+  let media = container.querySelector(":scope > " + tag);
+  if (!media) {
+    media = document.createElement(tag);
+    media.classList.toggle("map-video", container === board);
+    if (isVideo) {
+      media.muted = true;
+      media.defaultMuted = true;
+      media.autoplay = true;
+      media.loop = true;
+      media.playsInline = true;
+    } else {
+      media.alt = "";
+      media.draggable = false;
+    }
+    if (container === board) container.prepend(media);
+    else container.replaceChildren(media);
+  }
+  if (media.getAttribute("src") !== source) media.src = source;
+}
+
 function draw(snapshot) {
   if (state && snapshot.scene === state.scene && snapshot.revision < state.revision) return;
   const grid = snapshot.grid;
@@ -280,8 +302,16 @@ function draw(snapshot) {
     byId("divisions").value = grid.divisions || 1;
   }
   if (grid) board.style.setProperty("--subcell", `${44 / (grid.divisions || 1)}px`);
-  if (sceneChanged || grid?.image !== state?.grid?.image || grid?.fogVersion !== state?.grid?.fogVersion) {
-    board.style.backgroundImage = grid?.image ? `url("${path}/map?scene=${snapshot.scene}&v=${grid.image}-${grid.fogVersion || ""}")` : "";
+  const videoMap = grid?.media_type?.startsWith("video/");
+  if (videoMap && grid.image && !(snapshot.role === "player" && grid.fogVersion)) {
+    updateMedia(board, `${path}/map?scene=${snapshot.scene}&v=${grid.image}`, true);
+    board.style.backgroundImage = "";
+  } else {
+    board.querySelector(".map-video")?.remove();
+    if (sceneChanged || grid?.image !== state?.grid?.image || grid?.fogVersion !== state?.grid?.fogVersion) {
+      board.style.backgroundImage = grid?.image && !videoMap
+        ? `url("${path}/map?scene=${snapshot.scene}&v=${grid.image}-${grid.fogVersion || ""}")` : "";
+    }
   }
   if (!state || state.role !== snapshot.role) {
     const roles = {gm: "мастер", assistant: "помощник мастера", player: "игрок"};
@@ -334,14 +364,7 @@ function draw(snapshot) {
     marker.title = token.name;
     if (token.image) {
       const source = `${path}/map${sceneQuery(id)}&v=${token.image}`;
-      let picture = marker.querySelector("img");
-      if (!picture) {
-        picture = document.createElement("img");
-        picture.alt = "";
-        picture.draggable = false;
-        marker.replaceChildren(picture);
-      }
-      if (picture.getAttribute("src") !== source) picture.src = source;
+      updateMedia(marker, source, token.media_type?.startsWith("video/"));
     } else {
       marker.textContent = token.name.trim().slice(0, 2).toLocaleUpperCase();
     }
@@ -431,7 +454,7 @@ board.addEventListener("click", event => {
   if ((!cell && !marker) || (!pending && !choices.value)) return;
   let position = event.detail ? mapCell(event.clientX, event.clientY) : null;
   if (!position && cell) {
-    const index = Array.prototype.indexOf.call(board.children, cell);
+    const index = Array.from(board.querySelectorAll(".grid-cell")).indexOf(cell);
     const {columns} = state.grid;
     position = {x: index % columns, y: Math.floor(index / columns)};
   }
@@ -507,7 +530,7 @@ for (const id of ["map", "sprite"]) {
     try {
       if (!state?.scene) throw Error("Выбери сцену.");
       if (id === "sprite" && !token) throw Error("Сначала выбери фишку или стикер.");
-      if (file.size > 4194304) throw Error("Изображение должно быть не больше 4 МБ.");
+      if (file.size > 16777216) throw Error("Файл должен быть не больше 16 МБ.");
       const response = await fetch(path + "/map" + sceneQuery(token), {method:"POST", body:file});
       if (!response.ok) throw Error((await response.json()).detail || "Не удалось сохранить изображение.");
       statusLine.textContent = "Изображение сохранено.";

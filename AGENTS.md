@@ -1,6 +1,6 @@
 # D&D Hub
 
-Перед работой прочитай [кодекс проекта](docs/project/CODEX.md), [TODO](docs/project/TODO.md) и [контекст для продолжения работы](docs/project/HANDOFF.md).
+Перед работой прочитай [кодекс проекта](docs/project/CODEX.md), [TODO](TODO.md) и [контекст для продолжения работы](docs/project/HANDOFF.md).
 
 При работе над интерфейсом также прочитай [визуальное направление Salt Dice](docs/project/DESIGN.md).
 

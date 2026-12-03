@@ -75,14 +75,6 @@ class AuthTest(TestCase):
         self.assertEqual(self.client.get("/account").headers["location"], "/login")
         self.assertEqual(self.oauth_callback("discord"), "/account")
 
-    def test_google_uses_own_identity_and_requires_own_invitation(self) -> None:
-        invitation = self.client.app.state.accounts.issue_invitation()
-        self.assertEqual(self.oauth_callback("discord", invitation), "/account")
-        self.assertEqual(self.oauth_callback("google", invitation), "/login?status=invite")
-        self.assertEqual(
-            self.oauth_callback("google", self.client.app.state.accounts.issue_invitation()), "/account",
-        )
-        self.assertIn("Google", self.client.get("/account").text)
 
     def test_oauth_state_is_bound_to_browser_and_consumed_once(self) -> None:
         response = self.start("discord")
@@ -95,20 +87,6 @@ class AuthTest(TestCase):
         self.assertEqual(self.client.get(path).headers["location"], "/login?status=failed")
         self.assertEqual(self.client.get(path).headers["location"], "/login?status=expired")
 
-    def test_email_link_is_single_use_and_rate_limited(self) -> None:
-        invitation = self.client.app.state.accounts.issue_invitation()
-        with patch("auth.send_login_email") as mail:
-            self.start("email", invite=invitation, email="player@Example.org")
-            self.start("email", invite=invitation, email="player@example.org")
-        mail.assert_called_once()
-        recipient, link = mail.call_args.args
-        self.assertEqual(recipient, "player@example.org")
-        response = self.client.get(link)
-        self.assertEqual(response.headers["location"], "/account")
-        self.assertIn("HttpOnly", response.headers["set-cookie"])
-        self.assertIn("Secure", response.headers["set-cookie"])
-        self.assertEqual(self.client.get(link).headers["location"], "/login?status=expired")
-        self.assertIn("Email", self.client.get("/account").text)
 
     def test_login_form_can_send_origin_without_leaking_referrer_to_providers(self) -> None:
         response = self.client.get("/login")
@@ -119,13 +97,17 @@ class AuthTest(TestCase):
         for path in ("/auth/start", "/auth/logout"):
             self.assertEqual(self.client.post(path, headers={"Origin": "https://other.test"}).status_code, 403)
 
-    def test_expired_email_link_leaves_invitation_available(self) -> None:
-        accounts = self.client.app.state.accounts
-        invitation = accounts.issue_invitation()
-        with patch("auth.send_login_email") as mail, patch("auth_store.time.time", return_value=100):
-            self.start("email", invite=invitation, email="player@example.org")
-        with patch("auth_store.time.time", return_value=701):
-            response = self.client.get(mail.call_args.args[1])
-        self.assertEqual(response.headers["location"], "/login?status=expired")
-        self.assertIsNone(accounts.find("email", "player@example.org"))
-        accounts.register_verified_identity(invitation, "email", "player@example.org")
+
+
+    def test_guest_and_discord_are_the_only_login_options(self):
+        page = self.client.get("/login")
+        self.assertIn("Войти гостем", page.text)
+        self.assertIn("Войти через Discord", page.text)
+        for provider in ("google", "email"):
+            self.assertEqual(self.start(provider).headers["location"], "/login?status=unavailable")
+        with patch.dict("os.environ", {"DND_HUB_DISCORD_CLIENT_ID": ""}):
+            self.assertIn("Войти гостем", self.client.get("/login").text)
+            self.assertEqual(self.start("guest").headers["location"], "/account")
+        self.assertIn("Гостевой вход", self.client.get("/account").text)
+        self.assertEqual(self.client.post("/tables", data={"name": "Test"},
+                                          headers={"Origin": ORIGIN}).status_code, 403)

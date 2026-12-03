@@ -1,4 +1,5 @@
 from html import escape
+import re
 from uuid import UUID
 
 from litestar import Request, WebSocket, get, post, websocket
@@ -24,6 +25,8 @@ def table_url(campaign: UUID) -> str:
 @post("/tables", request_max_body_size=4096)
 async def create(request: Request) -> Response:
     require_origin(request)
+    if (current_session(request) or {}).get("provider") == "guest":
+        raise HTTPException(status_code=403, detail="Для создания кампании войди через Discord.")
     account = identity(request)
     form = await request.form()
     try:
@@ -115,7 +118,7 @@ async def live(socket: WebSocket, campaign: FromPath[UUID]) -> None:
         pass
 
 
-@post("/tables/{campaign:uuid}/map", request_max_body_size=4 * 1024 * 1024)
+@post("/tables/{campaign:uuid}/map", request_max_body_size=16 * 1024 * 1024)
 async def upload_map(request: Request, campaign: FromPath[UUID]) -> Response:
     require_origin(request)
     account = identity(request)
@@ -141,12 +144,29 @@ async def map_image(request: Request, campaign: FromPath[UUID]) -> Response:
         raise HTTPException(status_code=404)
     if not image:
         raise HTTPException(status_code=404)
-    media_type = {
-        b"GIF8": "image/gif", b"\x89PNG": "image/png", b"RIFF": "image/webp",
-    }.get(image[:4], "image/jpeg")
-    return Response(image, media_type=media_type, headers={
+    media_type = store.media_type(image)
+    headers = {
         **HEADERS, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
-    })
+    }
+    status = 200
+    if media_type.startswith("video/"):
+        headers["Accept-Ranges"] = "bytes"
+        requested = request.headers.get("range")
+        if requested:
+            size = len(image)
+            match = re.fullmatch(r"bytes=([0-9]{0,12})-([0-9]{0,12})", requested)
+            if match and any(match.groups()):
+                first, last = match.groups()
+                start = int(first) if first else max(0, size - int(last))
+                end = min(size - 1, int(last)) if first and last else size - 1
+                if 0 <= start <= end < size:
+                    headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+                    image = image[start:end + 1]
+                    status = 206
+                else:
+                    headers["Content-Range"] = f"bytes */{size}"
+                    return Response(b"", status_code=416, headers=headers)
+    return Response(image, status_code=status, media_type=media_type, headers=headers)
 
 
 @post("/tables/{campaign:uuid}/assistant", request_max_body_size=4096)

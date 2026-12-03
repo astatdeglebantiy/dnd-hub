@@ -223,3 +223,25 @@ class TableTest(TestCase):
                 self.assertGreater(moved["revision"], locked["revision"])
             finally:
                 store.close()
+
+    def test_video_range_and_token_lock_use_authenticated_http_routes(self):
+        master = uuid4()
+        video = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 12
+        with TemporaryDirectory() as directory, TestClient(create_app(Path(directory))) as client:
+            state = client.app.state
+            campaign = state.campaigns.create("Table", master).id
+            session = state.auth.create("session", {"account_id": str(master), "provider": "discord"}, 30)
+            client.cookies.set(SESSION_COOKIE, session)
+            headers = {"origin": state.auth_origin}
+            url = f"/tables/{campaign}"
+            placed = client.post(f"{url}/tokens", headers=headers,
+                                 json={"kind": "place", "name": "Knight", "x": 1, "y": 1})
+            token = next(iter(placed.json()["tokens"]))
+            locked = client.post(f"{url}/tokens", headers=headers, json={"kind": "lock", "id": token})
+            self.assertTrue(locked.json()["tokens"][token]["locked"])
+            uploaded = client.post(f"{url}/map?token={token}", headers=headers, content=video)
+            self.assertLess(uploaded.status_code, 300)
+            streamed = client.get(f"{url}/map?token={token}", headers={"range": "bytes=0-7"})
+            self.assertEqual(streamed.status_code, 206)
+            self.assertEqual(streamed.headers["content-type"], "video/mp4")
+            self.assertEqual(streamed.content, video[:8])

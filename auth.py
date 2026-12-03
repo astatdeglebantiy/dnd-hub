@@ -1,11 +1,8 @@
-import logging
-import smtplib
-from asyncio import to_thread
 from html import escape
 from uuid import UUID
 from pathlib import Path
 from string import Template
-from typing import cast
+from uuid import uuid4
 from urllib.parse import urlencode
 
 import httpx
@@ -16,21 +13,13 @@ from litestar.response import Redirect
 from litestar.router import Router
 
 from accounts import AccountExists, InvalidInvitation, Provider, invitation_digest
-from auth_providers import (
-    OAUTH,
-    authorization_url,
-    email_enabled,
-    email_identity,
-    oauth_credentials,
-    oauth_subject,
-    send_login_email,
-)
+from auth_providers import authorization_url, oauth_credentials, oauth_subject
 from auth_store import FLOW_TTL, SESSION_TTL, new_token
 
 WEB = Path(__file__).resolve().parent / "web"
 FLOW_COOKIE = "dnd_flow"
 SESSION_COOKIE = "dnd_session"
-LABELS = {"discord": "Discord", "google": "Google", "email": "Email"}
+LABELS = {"discord": "Discord", "google": "Google", "email": "Email", "guest": "гость"}
 MESSAGES = {
     "invite": "Для нового аккаунта нужен действующий код приглашения.",
     "expired": "Ссылка или попытка входа устарела. Начни вход заново в этом браузере.",
@@ -41,7 +30,6 @@ MESSAGES = {
     "unavailable": "Этот способ входа пока не настроен.",
 }
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
-logger = logging.getLogger(__name__)
 
 
 def render(page: str, **values: str) -> Response[str]:
@@ -77,25 +65,19 @@ async def login(request: Request, status: FromQuery[str] = "") -> Response:
     if current_session(request):
         return Redirect("/account", status_code=303, headers=HEADERS)
 
-    options = [
-        f'<button name="provider" value="{provider}" type="submit" formnovalidate>Войти через {LABELS[provider]}</button>'
-        for provider in OAUTH if oauth_credentials(provider)
-    ]
-    if email_enabled():
-        options.append(
-            '<label for="email">Email</label><input id="email" name="email" type="email" '
-            'autocomplete="email" maxlength="254">'
-            '<button name="provider" value="email" type="submit">Прислать ссылку</button>'
-        )
-    if options:
+    form = (
+        '<form method="post" action="/auth/start">'
+        '<button name="provider" value="guest">Войти гостем</button></form>'
+    )
+    if oauth_credentials("discord"):
         form = (
             '<form method="post" action="/auth/start">'
-            '<label for="invite">Код приглашения для нового аккаунта</label>'
+            '<label for="invite">Код приглашения для нового аккаунта Discord</label>'
             '<input id="invite" name="invite" maxlength="43" autocomplete="off" spellcheck="false">'
-            + "".join(options) + "</form>"
-        )
+            '<button name="provider" value="discord">Войти через Discord</button></form>'
+        ) + form
     else:
-        form = '<p>Вход пока не настроен. Обратись к владельцу Salt Dice.</p>'
+        form += '<p>Discord недоступен: проверь Client ID и Client Secret в файле .env.</p>'
 
     message = f'<p class="auth-status" role="status">{MESSAGES[status]}</p>' if status in MESSAGES else ""
     return render("login", message=message, form=form)
@@ -116,21 +98,13 @@ async def start(request: Request) -> Redirect:
         browser = new_token()
     store = request.app.state.auth
 
-    if provider == "email" and email_enabled():
-        try:
-            email = email_identity(str(form.get("email", "")))
-        except ValueError:
-            return login_status("address")
-        if store.permit_email(email):
-            token = store.create("email", {"subject": email, "invite": invite_hash}, FLOW_TTL, browser)
-            link = f"{origin}/auth/email/callback?{urlencode({'token': token})}"
-            try:
-                await to_thread(send_login_email, email, link)
-            except (OSError, smtplib.SMTPException, KeyError, ValueError):
-                store.get("email", token, binding=browser, consume=True)
-                logger.warning("Salt Dice could not send a sign-in email")
-        response = login_status("email")
-    elif provider in OAUTH and (credentials := oauth_credentials(provider)):
+    if provider == "guest":
+        if current_session(request):
+            return Redirect("/account", status_code=303, headers=HEADERS)
+        if not store.permit_oauth():
+            return login_status("limited")
+        return open_session(request, uuid4(), "guest")
+    if provider == "discord" and (credentials := oauth_credentials(provider)):
         if not store.permit_oauth():
             return login_status("limited")
         verifier = new_token()
@@ -158,8 +132,12 @@ def finish(request: Request, provider: Provider, subject: str, invite: str) -> R
             account = accounts.find(provider, subject)
     assert account is not None
 
+    return open_session(request, account.id, provider)
+
+
+def open_session(request: Request, account_id: UUID, provider: str) -> Redirect:
     store = request.app.state.auth
-    session = store.create("session", {"account_id": str(account.id), "provider": provider}, SESSION_TTL)
+    session = store.create("session", {"account_id": str(account_id), "provider": provider}, SESSION_TTL)
     store.get("session", request.cookies.get(SESSION_COOKIE, ""), consume=True)
     response = Redirect("/account", status_code=303, headers=HEADERS)
     set_cookie(response, request, SESSION_COOKIE, session, SESSION_TTL)
@@ -170,19 +148,12 @@ def finish(request: Request, provider: Provider, subject: str, invite: str) -> R
 async def callback(request: Request, provider: FromPath[str]) -> Redirect:
     state = request.query_params.get("state", "")
     code = request.query_params.get("code", "")
-    token = request.query_params.get("token", "")
     browser = request.cookies.get(FLOW_COOKIE)
     if not browser or len(browser) != 43:
         return login_status("expired")
 
     store = request.app.state.auth
-    if provider == "email" and email_enabled():
-        flow = store.get("email", token, binding=browser, consume=True)
-        if flow is None:
-            return login_status("expired")
-        return finish(request, "email", flow["subject"], flow["invite"])
-
-    if provider not in OAUTH or not (credentials := oauth_credentials(provider)):
+    if provider != "discord" or not (credentials := oauth_credentials(provider)):
         return login_status("unavailable")
 
     flow = store.get(f"oauth-{provider}", state, binding=browser, consume=True)
@@ -196,7 +167,7 @@ async def callback(request: Request, provider: FromPath[str]) -> Redirect:
         )
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
         return login_status("failed")
-    return finish(request, cast(Provider, provider), subject, flow["invite"])
+    return finish(request, "discord", subject, flow["invite"])
 
 
 @get("/account", include_in_schema=False)
@@ -207,8 +178,10 @@ async def account_page(request: Request) -> Response:
     account_id = UUID(session["account_id"])
     store = request.app.state.campaigns
     campaigns = store.memberships(account_id)
-    links = "".join(f'<li><a href="/tables/{c.id}">{escape(c.name)}</a></li>' for c in campaigns)
-    return render("account", provider=LABELS[session["provider"]], campaigns=links, account_id=str(account_id),
+    links = "".join(f'<li><a class="campaign-link" href="/tables/{c.id}">{escape(c.name)}</a></li>' for c in campaigns)
+    guest = session["provider"] == "guest"
+    return render("account", provider="Гостевой вход" if guest else f"Вход через {LABELS[session['provider']]}",
+                  create_hidden="hidden" if guest else "", campaigns=links, account_id=str(account_id),
                   community_role="Модератор" if store.is_moderator(account_id) else "Игрок")
 
 

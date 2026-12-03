@@ -91,6 +91,9 @@ class AccountStore:
 
 
 def main() -> None:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
     parser = argparse.ArgumentParser(description="Issue a single-use registration code")
     parser.add_argument("--data-dir", type=Path, default=environ.get("DND_HUB_DATA_DIR", "data"))
     args = parser.parse_args()

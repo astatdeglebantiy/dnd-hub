@@ -3,3 +3,4 @@ granian
 lmdb
 httpx
 pillow
+python-dotenv

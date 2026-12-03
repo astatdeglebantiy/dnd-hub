@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager, closing
 from os import environ
 from pathlib import Path
 
+from dotenv import load_dotenv
 from litestar import Litestar, get
 from litestar.response import File
 from litestar.static_files import create_static_files_router
@@ -15,7 +16,9 @@ from campaign_store import CampaignStore
 from tables import tables_router
 
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
+ROOT = Path(__file__).resolve().parent
+WEB_DIR = ROOT / "web"
+load_dotenv(ROOT / ".env", override=False)
 
 
 @get("/", include_in_schema=False)
