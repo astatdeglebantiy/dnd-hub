@@ -295,3 +295,18 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
   .dice-tray { bottom:3.15rem; }
 }
 @media (prefers-reduced-motion:reduce) { .table-indicator[data-state=busy] svg { animation:none; } }
+
+.window-name { display:flex; gap:.3rem; align-items:center; min-width:0; margin-right:auto; }
+.window-name strong { margin:0; }
+.window-title .window-icon { display:grid; place-items:center; width:1.75rem; height:1.75rem; padding:0; flex:none; }
+.window-title .window-rename { border-color:transparent; background:transparent; color:#bd9e79; }
+.window-title .window-close { font-size:1.3rem; line-height:1; }
+.window-title .window-close[data-confirm=true] { border-color:#db9a73; color:#ffe0ce; background:#63382f; }
+.window-docked { border-color:#98764d; }
+.workspace .settings-window {
+  border-radius:0 0 .65rem .65rem;
+  border-top-color:#a78454;
+}
+.settings-window .window-title { cursor:default; }
+#panel-toggle[aria-expanded=true] { border-color:#d3a268; color:#f7d4a3; }
+.notes-content h2 { margin:0; font-size:1.45rem; color:#e8c79e; }

@@ -16,9 +16,6 @@
     <h1>$title</h1>
   </div>
   <nav class="window-launcher" aria-label="Добавить окно на холст">
-    <button id="panel-toggle" data-launch="settings" type="button" aria-controls="settings-window" aria-expanded="false" title="Перетащи настройки на холст">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/></svg><span>Настройки</span>
-    </button>
     <button id="characters-toggle" data-launch="characters" type="button" aria-controls="character-drawer" aria-expanded="false" title="Перетащи окно персонажей на холст">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6m-6 4h6m-6 4h4"/></svg><span>Персонажи</span>
     </button>
@@ -27,13 +24,8 @@
     </button>
   </nav>
   <div class="table-indicators" aria-label="Состояние стола">
-    <span id="map-sync" class="table-indicator" role="status" data-state="waiting" title="Подключение к серверу">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 13-6l3 3m0-5v5h-5m5 5a8 8 0 0 1-13 6l-3-3m0 5v-5h5"/></svg>
-      <span>Связь со столом</span>
-    </span>
     <button id="workspace-save" class="table-indicator" type="button" data-state="waiting" title="Сохранить рабочее пространство сейчас">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 18H6a4 4 0 0 1 0-8 6 6 0 0 1 11-2 5 5 0 0 1 1 10h-1M12 19v-7m-3 3 3-3 3 3"/></svg>
-      <span>Сохранение</span>
     </button>
   </div>
 </header>
@@ -42,13 +34,14 @@
 <div id="workspace" class="workspace" data-account="$workspace_account">
 <section id="character-drawer" class="workspace-window character-drawer" data-window="characters" hidden aria-label="Листы персонажей" data-src="$characters?fragment=1">
   <header class="window-title"><strong>Персонажи</strong>
-    <button id="characters-close" type="button">Закрыть</button></header>
+    <button id="characters-close" class="window-icon window-close" type="button" aria-label="Закрыть окно" title="Закрыть окно">×</button></header>
   <p class="character-pane-status" role="status"></p>
   <div class="character-pane-content auth-panel character-panel"></div>
 </section>
 <section id="map-window" class="workspace-window map-window" data-window="map">
 <header class="window-title"><strong>Карта</strong>
   <label class="map-scene">Сцена <select id="scene" aria-label="Сцена карты"></select></label>
+  <button id="panel-toggle" class="window-icon" type="button" aria-controls="settings-window" aria-expanded="false" aria-label="Настройки карты" title="Настройки карты">⚙</button>
 </header>
 <div id="viewport" class="map-viewport" aria-label="Карта кампании">
   <div id="board"></div>
@@ -68,7 +61,7 @@
 </div>
 </section>
 <section id="settings-window" class="workspace-window settings-window" data-window="settings" hidden>
-<header class="window-title"><strong>Настройки карты</strong><button id="settings-close" type="button">Закрыть</button></header>
+<header class="window-title"><strong>Настройки карты</strong><button id="settings-close" class="window-icon window-close" type="button" aria-label="Закрыть окно" title="Закрыть окно">×</button></header>
 <aside id="table-panel">
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
 <section class="piece-inspector" aria-label="Выбранная фишка">
@@ -121,7 +114,7 @@
 </div>
 </section></aside></section>
 <section id="notes-window" class="workspace-window notes-window" data-window="notes" hidden>
-  <header class="window-title"><strong>Личные заметки</strong><button id="notes-close" type="button">Закрыть</button></header>
+  <header class="window-title"><strong>Личные заметки</strong><button id="notes-close" class="window-icon window-close" type="button" aria-label="Закрыть окно" title="Закрыть окно">×</button></header>
   <div class="notes-content"></div>
 </section>
 </div></div>

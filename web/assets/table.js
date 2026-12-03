@@ -238,13 +238,14 @@ window.addEventListener("pointercancel", finishGesture);
 
 let mapChanges = 0;
 function syncStatus() {
-  const indicator = byId("map-sync");
-  const state = !ready ? "waiting" : mapChanges ? "busy" : "ok";
-  indicator.dataset.state = state;
-  const labels = {waiting:"Связь со столом прервана или устанавливается",
-    busy:"Сервер синхронизирует действия на карте", ok:"Стол подключён к серверу"};
-  indicator.title = labels[state];
-  indicator.setAttribute("aria-label", labels[state]);
+  const indicator = byId("workspace-save");
+  const connection = !ready ? "Связь со столом прервана или устанавливается"
+    : mapChanges ? "Сервер синхронизирует действия на карте" : "Стол подключён";
+  indicator.dataset.state = saveState === "error" ? "error"
+    : mapChanges || saveState === "busy" ? "busy" : !ready || saveState === "waiting" ? "waiting" : "ok";
+  const label = connection + ". " + saveLabel + ". Нажми, чтобы сохранить сейчас";
+  indicator.title = label;
+  indicator.setAttribute("aria-label", label);
 }
 
 async function post(action, data) {
@@ -598,11 +599,13 @@ let savingLayout = false;
 let saveTimer;
 let workspaceHydrating = true;
 
+let saveState = "waiting";
+let saveLabel = "Проверяю сохранение";
+
 function layoutStatus(state, label) {
-  const button = byId("workspace-save");
-  button.dataset.state = state;
-  button.title = label;
-  button.setAttribute("aria-label", label + ". Нажми, чтобы сохранить сейчас");
+  saveState = state;
+  saveLabel = label;
+  syncStatus();
 }
 
 async function flushWorkspace(keepalive = false) {
@@ -650,7 +653,7 @@ function storeLayout() {
     windows[panel.dataset.window] = {
       left: panel.style.left, top: panel.style.top, width: panel.style.width, height: panel.style.height,
       title: panel.dataset.customTitle || "", url: panel.dataset.characterUrl || "", open: !panel.hidden,
-      z: panel.style.zIndex,
+      z: panel.style.zIndex, dock: panel.dataset.dock || "", edge: panel.dataset.edge || "",
     };
   }
   if (workspaceHydrating && !queuedLayout) workspaceHydrating = false;
@@ -712,6 +715,8 @@ async function restoreWorkspace(account) {
       panel.dataset.customTitle = record.title;
       updateWindowTitle(panel);
     }
+    panel.dataset.dock = record.dock || "";
+    panel.dataset.edge = record.edge || "";
     panel.style.zIndex = record.z || "1";
     stacking = Math.max(stacking, Number(panel.style.zIndex));
     setWorkspaceWindow(panel, Boolean(record.open) || panel.id === "map-window", false);
@@ -726,9 +731,14 @@ async function restoreWorkspace(account) {
   try { legacy = localStorage.getItem(key + ":notes") || ""; } catch {}
   for (const panel of workspace.querySelectorAll(".notes-window")) {
     const id = panel.dataset.window;
-    noteWindows.set(id, saved.notes?.[id] || (id === "notes" && legacy ? [{title:"Заметка", body:legacy}] : []));
-    renderNotes(panel);
+    const records = saved.notes?.[id] || (id === "notes" && legacy ? [{title:"Заметка", body:legacy}] : null);
+    if (records) noteWindows.set(id, records);
   }
+  for (const panel of workspace.querySelectorAll(".notes-window")) {
+    if (noteWindows.has(panel.dataset.window)) renderNotes(panel);
+    else showNotesIndex(panel);
+  }
+  arrangeDockedWindows();
   if (queuedLayout && queuedLayout !== confirmedLayout) scheduleWorkspaceSave();
   else layoutStatus(confirmedLayout ? "ok" : "idle", confirmedLayout
     ? "Окна и заметки сохранены на сервере" : "Пока нет изменений для сохранения");
@@ -736,7 +746,8 @@ async function restoreWorkspace(account) {
 
 function setWorkspaceWindow(panel, open, interactive = true) {
   panel.hidden = !open;
-  if (open && interactive) {
+  if (panel.id === "settings-window") arrangeDockedWindows();
+  if (open && interactive && panel.id !== "settings-window") {
     panel.style.zIndex = ++stacking;
     const bounds = panel.getBoundingClientRect();
     const area = workspaceScroll.getBoundingClientRect();
@@ -752,12 +763,107 @@ function setWorkspaceWindow(panel, open, interactive = true) {
   if (interactive) storeLayout();
 }
 
+function dockTarget(panel) {
+  const id = panel.dataset.dock;
+  return [...workspace.querySelectorAll("[data-window]")].find(item => item.dataset.window === id);
+}
+
+function arrangeDockedWindows() {
+  const map = byId("map-window");
+  const settings = byId("settings-window");
+  if (!settings.hidden) {
+    settings.style.left = map.offsetLeft + Math.max(0, map.offsetWidth - settings.offsetWidth) + "px";
+    settings.style.top = map.offsetTop + map.querySelector(".window-title").offsetHeight + "px";
+    settings.style.maxHeight = Math.max(120, map.offsetHeight - 52) + "px";
+    settings.style.zIndex = Number(map.style.zIndex || 1) + 1;
+  }
+  const placed = new Set();
+  function arrange(panel, trail = new Set()) {
+    if (placed.has(panel) || trail.has(panel) || panel.hidden || panel.id === "map-window" ||
+        panel.id === "settings-window") return;
+    trail.add(panel);
+    const target = dockTarget(panel);
+    if (target && !target.hidden && target !== panel && !trail.has(target)) {
+      arrange(target, trail);
+      const positions = {
+        right: [target.offsetLeft + target.offsetWidth + 3, target.offsetTop],
+        left: [target.offsetLeft - panel.offsetWidth - 3, target.offsetTop],
+        bottom: [target.offsetLeft, target.offsetTop + target.offsetHeight + 3],
+        top: [target.offsetLeft, target.offsetTop - panel.offsetHeight - 3],
+      };
+      const [x, y] = positions[panel.dataset.edge] || positions.right;
+      panel.style.left = x + "px";
+      panel.style.top = y + "px";
+    }
+    panel.classList.toggle("window-docked", Boolean(target));
+    placed.add(panel);
+  }
+  for (const panel of workspace.querySelectorAll(".workspace-window")) arrange(panel);
+}
+
+function snapWindow(panel) {
+  const x = panel.offsetLeft, y = panel.offsetTop;
+  const width = panel.offsetWidth, height = panel.offsetHeight;
+  let best;
+  for (const target of workspace.querySelectorAll(".workspace-window:not([hidden])")) {
+    if (target === panel || ["map-window", "settings-window"].includes(target.id)) continue;
+    const seen = new Set();
+    let parent = target;
+    while (parent && parent !== panel && !seen.has(parent)) {
+      seen.add(parent);
+      parent = dockTarget(parent);
+    }
+    if (parent === panel) continue;
+    const tx = target.offsetLeft, ty = target.offsetTop;
+    const right = tx + target.offsetWidth, bottom = ty + target.offsetHeight;
+    const overlapX = Math.min(x + width, right) - Math.max(x, tx);
+    const overlapY = Math.min(y + height, bottom) - Math.max(y, ty);
+    const edges = [["right", Math.abs(x - right), overlapY], ["left", Math.abs(x + width - tx), overlapY],
+      ["bottom", Math.abs(y - bottom), overlapX], ["top", Math.abs(y + height - ty), overlapX]];
+    for (const [edge, gap, overlap] of edges) {
+      const distance = gap * workspaceCamera.scale;
+      if (distance <= 25 && overlap * workspaceCamera.scale > 22 && (!best || distance < best.distance)) {
+        best = {id:target.dataset.window, edge, distance};
+      }
+    }
+  }
+  if (best) {
+    panel.dataset.dock = best.id;
+    panel.dataset.edge = best.edge;
+  }
+  arrangeDockedWindows();
+}
+
+function closeWithConfirmation(button, close) {
+  button.classList.add("window-icon", "window-close");
+  button.textContent = "×";
+  let timer;
+  const reset = () => {
+    button.dataset.confirm = "";
+    button.title = "Закрыть окно";
+    button.setAttribute("aria-label", button.title);
+  };
+  reset();
+  button.onclick = () => {
+    clearTimeout(timer);
+    if (button.dataset.confirm) { reset(); close(); return; }
+    button.dataset.confirm = "true";
+    button.title = "Нажми ещё раз для закрытия";
+    button.setAttribute("aria-label", button.title);
+    timer = setTimeout(reset, 3500);
+  };
+}
+
 function updateWindowTitle(panel) {
   panel.querySelector(".window-title strong").textContent = panel.dataset.customTitle || panel.dataset.suggestedTitle;
 }
 
 function registerWindow(panel) {
-  panel.addEventListener("pointerdown", () => { panel.style.zIndex = ++stacking; });
+  panel.addEventListener("pointerdown", () => {
+    if (panel.id === "settings-window") byId("map-window").style.zIndex = ++stacking;
+    else panel.style.zIndex = ++stacking;
+    arrangeDockedWindows();
+  });
   const title = panel.querySelector(".window-title");
   if (!panel.classList.contains("map-window")) {
     const body = document.createElement("div");
@@ -768,6 +874,7 @@ function registerWindow(panel) {
   panel.dataset.suggestedTitle = title.querySelector("strong").textContent;
   const rename = document.createElement("button");
   rename.type = "button";
+  rename.className = "window-icon window-rename";
   rename.textContent = "✎";
   rename.setAttribute("aria-label", "Переименовать окно");
   rename.title = "Переименовать окно";
@@ -779,7 +886,11 @@ function registerWindow(panel) {
     updateWindowTitle(panel);
     storeLayout();
   };
-  title.querySelector("strong").after(rename);
+  const nameGroup = document.createElement("div");
+  nameGroup.className = "window-name";
+  const heading = title.querySelector("strong");
+  heading.before(nameGroup);
+  nameGroup.append(heading, rename);
   const resize = document.createElement("button");
   resize.type = "button";
   resize.className = "window-resize";
@@ -793,12 +904,13 @@ function registerWindow(panel) {
     event.preventDefault();
     panel.style.width = Math.max(240, panel.offsetWidth + delta[0]) + "px";
     panel.style.height = Math.max(140, panel.offsetHeight + delta[1]) + "px";
+    arrangeDockedWindows();
     storeLayout();
   };
   for (const handle of [title, resize]) {
     let drag;
     handle.onpointerdown = event => {
-      if (event.button !== 0 || (handle === title && event.target.closest("button"))) return;
+      if (event.button !== 0 || (handle === title && (panel.id === "settings-window" || event.target.closest("button, select, label")))) return;
       drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
         left:panel.offsetLeft, top:panel.offsetTop, width:panel.offsetWidth, height:panel.offsetHeight};
       handle.setPointerCapture(event.pointerId);
@@ -808,14 +920,23 @@ function registerWindow(panel) {
       const dx = (event.clientX - drag.x) / workspaceCamera.scale;
       const dy = (event.clientY - drag.y) / workspaceCamera.scale;
       if (handle === title) {
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        delete panel.dataset.dock;
+        delete panel.dataset.edge;
         panel.style.left = drag.left + dx + "px";
         panel.style.top = drag.top + dy + "px";
       } else {
         panel.style.width = Math.max(240, drag.width + dx) + "px";
         panel.style.height = Math.max(140, drag.height + dy) + "px";
       }
+      arrangeDockedWindows();
     };
-    handle.onlostpointercapture = () => { if (drag) storeLayout(); drag = null; };
+    handle.onlostpointercapture = () => {
+      if (drag?.moved && handle === title && panel.id !== "map-window") snapWindow(panel);
+      if (drag) storeLayout();
+      drag = null;
+    };
   }
 }
 
@@ -926,6 +1047,37 @@ function renderNotes(panel) {
   });
 }
 
+function showNotesIndex(panel) {
+  const container = panel.querySelector(".notes-content");
+  container.replaceChildren();
+  const heading = document.createElement("h2");
+  heading.textContent = "Заметки";
+  const create = document.createElement("button");
+  create.type = "button";
+  create.textContent = "Создать набор заметок";
+  create.onclick = () => {
+    noteWindows.set(panel.dataset.window, []);
+    renderNotes(panel);
+    storeLayout();
+  };
+  container.append(heading, create);
+  for (const [id, records] of noteWindows) {
+    if (id === panel.dataset.window || !records.length) continue;
+    const saved = [...workspace.querySelectorAll(".notes-window")].find(item => item.dataset.window === id);
+    if (!saved) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = saved.dataset.customTitle || records[0].title || "Набор заметок";
+    button.onclick = () => {
+      setWorkspaceWindow(panel, false);
+      if (!noteWindows.get(panel.dataset.window)?.length) panel.remove();
+      renderNotes(saved);
+      setWorkspaceWindow(saved, true);
+    };
+    container.append(button);
+  }
+}
+
 function createNotesWindow(id = "note-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
   panel.className = "workspace-window notes-window";
@@ -934,15 +1086,26 @@ function createNotesWindow(id = "note-" + crypto.randomUUID()) {
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  panel.querySelector(".window-title button:last-child").onclick = () => setWorkspaceWindow(panel, false);
+  closeWithConfirmation(panel.querySelector(".window-title button:last-child"), () => setWorkspaceWindow(panel, false));
   return panel;
 }
 
 for (const panel of workspace.querySelectorAll(".workspace-window")) registerWindow(panel);
 for (const id of ["settings", "notes"]) {
   const panel = byId(id + "-window");
-  byId(id + "-close").onclick = () => setWorkspaceWindow(panel, false);
+  closeWithConfirmation(byId(id + "-close"), () => setWorkspaceWindow(panel, false));
 }
+
+byId("panel-toggle").onclick = () => {
+  const settings = byId("settings-window");
+  if (settings.hidden) {
+    byId("map-window").style.zIndex = ++stacking;
+    setWorkspaceWindow(settings, true);
+  } else {
+    byId("settings-close").click();
+  }
+};
+window.addEventListener("resize", arrangeDockedWindows);
 
 function showRolls(rolls) {
   const entries = rolls.slice(-5).reverse().map(roll => {
@@ -1022,7 +1185,7 @@ function setupCharacterWindow(window) {
     const anchor = event.target.closest("a");
     if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (anchor.hasAttribute("data-character-close")) setWorkspaceWindow(window, false);
+    if (anchor.hasAttribute("data-character-close")) window.querySelector(".window-close").click();
     else load(anchor.href);
   });
   content.addEventListener("submit", async event => {
@@ -1041,7 +1204,7 @@ function setupCharacterWindow(window) {
 }
 
 setupCharacterWindow(characterDrawer);
-byId("characters-close").onclick = () => setWorkspaceWindow(characterDrawer, false);
+closeWithConfirmation(byId("characters-close"), () => setWorkspaceWindow(characterDrawer, false));
 function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
   panel.className = "workspace-window character-drawer extra-sheet-window";
@@ -1051,22 +1214,20 @@ function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  panel.querySelector(".window-title button:last-child").onclick = () => { panel.remove(); storeLayout(); };
+  closeWithConfirmation(panel.querySelector(".window-title button:last-child"), () => { panel.remove(); arrangeDockedWindows(); storeLayout(); });
   setupCharacterWindow(panel);
   return panel;
 }
 
 const launchTypes = {
-  settings: () => byId("settings-window"),
-  characters: () => characterDrawer.hidden ? characterDrawer : createCharacterWindow(),
-  notes: () => [...workspace.querySelectorAll(".notes-window")].find(panel => panel.hidden) || createNotesWindow(),
+  characters: () => createCharacterWindow(),
+  notes: () => createNotesWindow(),
 };
 
 function launchWindow(kind, point) {
   const panel = launchTypes[kind]();
   if (kind === "notes") {
-    if (!noteWindows.has(panel.dataset.window)) noteWindows.set(panel.dataset.window, []);
-    renderNotes(panel);
+    showNotesIndex(panel);
   }
   if (point) {
     const area = workspaceScroll.getBoundingClientRect();
