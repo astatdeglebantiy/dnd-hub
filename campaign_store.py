@@ -257,23 +257,28 @@ class CampaignStore:
                 raise PermissionError
             _, scenes, allowed = self.scene_index(tx, campaign, role)
             visible = {id: item for id, item in scenes.items() if item["access"] in allowed}
+            roll_key = b"rolls:" + campaign.bytes
+            rolls = json.loads(tx.get(roll_key) or b"[]")
+            rolling = action is not None and action.get("kind") == "roll"
+            if rolling:
+                rolls = (rolls + [self.roll_dice(tx, campaign, account, role, action)])[-30:]
+                tx.put(roll_key, json.dumps(rolls, ensure_ascii=False).encode())
             if scene is None:
                 scene = next(iter(visible), None)
             if scene is None:
-                if action is not None:
+                if action is not None and not rolling:
                     raise PermissionError
-                return {"role": role.decode(), "account": str(account), "scenes": {}, "scene": None, "revision": self.revision(tx)}
+                return {"role": role.decode(), "account": str(account), "scenes": {}, "scene": None,
+                        "rolls": rolls, "revision": self.revision(tx, advance=rolling)}
             scope = self.scene_scope(tx, campaign, role, scene)
             key = b"board:" + scope
             tokens = json.loads(tx.get(key) or b"{}")
             settings_key = b"grid:" + scope
             grid = json.loads(tx.get(settings_key) or b'{"columns":24,"rows":16,"image":""}')
             fog = self.fog_cells(tx, scope)
-            roll_key = b"rolls:" + scope
-            rolls = json.loads(tx.get(roll_key) or b"[]")
             ink_key = b"ink:" + scope
             strokes = json.loads(tx.get(ink_key) or b"{}")
-            if action is not None:
+            if action is not None and not rolling:
                 kind = action.get("kind")
                 if kind == "place":
                     if role not in (b"gm", b"assistant"):
@@ -325,9 +330,6 @@ class CampaignStore:
                     else:
                         raise ValueError("Выбери режим тумана.")
                     tx.put(b"fog:" + scope, json.dumps(sorted(fog)).encode())
-                elif kind == "roll":
-                    rolls = (rolls + [self.roll_dice(tx, campaign, account, role, action)])[-30:]
-                    tx.put(roll_key, json.dumps(rolls, ensure_ascii=False).encode())
                 elif kind == "draw":
                     points = action.get("points")
                     if not isinstance(points, list) or not 2 <= len(points) <= 256 or len(strokes) >= 300:
@@ -409,6 +411,22 @@ class CampaignStore:
         if payload.startswith(b"RIFF") and payload[8:12] == b"WEBP":
             return "image/webp"
         raise ValueError("Выбери PNG, JPEG, GIF, WebP, MP4 или WebM.")
+
+    def workspace_layout(self, campaign: UUID, account: UUID, layout: dict | None = None) -> dict | None:
+        key = b"workspace:v1:" + campaign.bytes + account.bytes
+        with self._environment.begin(write=layout is not None) as tx:
+            if tx.get(self.member_key(account, campaign)) is None:
+                raise PermissionError
+            if layout is None:
+                raw = tx.get(key)
+                return json.loads(raw) if raw else None
+            if any(not isinstance(layout.get(field), dict) for field in ("windows", "notes", "camera")):
+                raise ValueError("Неверный формат рабочего пространства.")
+            payload = json.dumps(layout, ensure_ascii=False, allow_nan=False).encode()
+            if len(payload) > 512 * 1024:
+                raise ValueError("Рабочее пространство не помещается на сервере.")
+            tx.put(key, payload)
+            return layout
 
     def characters(self, campaign, account, *, sheet=None, data=None):
         with self._environment.begin(write=data is not None) as tx:

@@ -236,17 +236,34 @@ function finishGesture(event) {
 window.addEventListener("pointerup", finishGesture);
 window.addEventListener("pointercancel", finishGesture);
 
+let mapChanges = 0;
+function syncStatus() {
+  const indicator = byId("map-sync");
+  const state = !ready ? "waiting" : mapChanges ? "busy" : "ok";
+  indicator.dataset.state = state;
+  const labels = {waiting:"Связь со столом прервана или устанавливается",
+    busy:"Сервер синхронизирует действия на карте", ok:"Стол подключён к серверу"};
+  indicator.title = labels[state];
+  indicator.setAttribute("aria-label", labels[state]);
+}
+
 async function post(action, data) {
-  const response = await fetch(path + "/" + action + sceneQuery(), {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(data)
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || "Не удалось выполнить действие.");
+  const mapChange = action === "tokens" || action === "scene";
+  if (mapChange) { mapChanges++; syncStatus(); }
+  try {
+    const response = await fetch(path + "/" + action + sceneQuery(), {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || "Не удалось выполнить действие.");
+    }
+    return await response.json();
+  } finally {
+    if (mapChange) { mapChanges--; syncStatus(); }
   }
-  return response.json();
 }
 
 function updateMedia(container, source, isVideo) {
@@ -279,6 +296,9 @@ function draw(snapshot) {
     byId("scene").replaceChildren(...Object.entries(snapshot.scenes).map(([id, scene]) => new Option(scene.name, id)));
     byId("scene").value = snapshot.scene || "";
     const scene = snapshot.scenes[snapshot.scene];
+    const map = byId("map-window");
+    map.dataset.suggestedTitle = scene ? "Карта · " + scene.name : "Карта";
+    updateWindowTitle(map);
     byId("scene-name").value = scene?.name || "";
     byId("scene-access").value = scene?.access || "all";
     if (sceneChanged) {
@@ -487,10 +507,12 @@ function connect() {
     draw(JSON.parse(event.data));
 
     ready = true;
+    syncStatus();
   };
   socket.onclose = event => {
     clearInterval(timer);
     ready = false;
+    syncStatus();
     gesture = null;
     state = undefined;
     predicted.clear();
@@ -564,10 +586,62 @@ const toggles = {
 const noteWindows = new Map();
 
 function paintWorkspace() {
+  byId("workspace-zoom").textContent = Math.round(workspaceCamera.scale * 100) + "%";
   workspace.style.transform = `translate(${workspaceCamera.x}px,${workspaceCamera.y}px) scale(${workspaceCamera.scale})`;
   workspaceScroll.style.backgroundSize = `${Math.max(5, 20 * workspaceCamera.scale)}px ${Math.max(5, 20 * workspaceCamera.scale)}px`;
   workspaceScroll.style.backgroundPosition = `${workspaceCamera.x}px ${workspaceCamera.y}px`;
 }
+
+let queuedLayout = "";
+let confirmedLayout = "";
+let savingLayout = false;
+let saveTimer;
+let workspaceHydrating = true;
+
+function layoutStatus(state, label) {
+  const button = byId("workspace-save");
+  button.dataset.state = state;
+  button.title = label;
+  button.setAttribute("aria-label", label + ". Нажми, чтобы сохранить сейчас");
+}
+
+async function flushWorkspace(keepalive = false) {
+  clearTimeout(saveTimer);
+  if (!queuedLayout || queuedLayout === confirmedLayout || savingLayout) return;
+  const sent = queuedLayout;
+  if (keepalive && new Blob([sent]).size > 60 * 1024) return;
+  savingLayout = true;
+  let acknowledged = false;
+  layoutStatus("busy", "Сохраняю окна и заметки на сервере");
+  try {
+    const response = await fetch(path + "/workspace", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: sent, keepalive,
+    });
+    if (!response.ok) throw new Error("Сервер отклонил сохранение");
+    confirmedLayout = sent;
+    acknowledged = true;
+    try { localStorage.setItem(workspaceKey + ":confirmed", sent); } catch {}
+    layoutStatus(queuedLayout === sent ? "ok" : "waiting", queuedLayout === sent
+      ? "Окна и заметки сохранены на сервере" : "Последние изменения ещё не на сервере");
+  } catch {
+    layoutStatus("error", "Сервер не подтвердил сохранение. Изменения остались в браузере");
+  } finally {
+    savingLayout = false;
+    if (acknowledged && queuedLayout !== sent && !keepalive) scheduleWorkspaceSave();
+  }
+}
+
+function scheduleWorkspaceSave() {
+  clearTimeout(saveTimer);
+  if (queuedLayout === confirmedLayout) return;
+  layoutStatus("waiting", "Последние изменения ещё не на сервере");
+  saveTimer = setTimeout(() => flushWorkspace(), 850);
+}
+
+byId("workspace-save").onclick = () => {
+  storeLayout();
+  flushWorkspace();
+};
 
 function storeLayout() {
   if (!workspaceKey) return;
@@ -579,19 +653,42 @@ function storeLayout() {
       z: panel.style.zIndex,
     };
   }
-  try {
-    localStorage.setItem(workspaceKey, JSON.stringify({
-      windows, camera: workspaceCamera, notes: Object.fromEntries(noteWindows),
-    }));
-  } catch {}
+  if (workspaceHydrating && !queuedLayout) workspaceHydrating = false;
+  queuedLayout = JSON.stringify({windows, camera: workspaceCamera, notes: Object.fromEntries(noteWindows)});
+  try { localStorage.setItem(workspaceKey, queuedLayout); } catch {}
+  scheduleWorkspaceSave();
 }
 
-function restoreWorkspace(account) {
+async function restoreWorkspace(account) {
   const key = "salt-workspace:" + path + ":" + account;
   if (workspaceKey === key) return;
   workspaceKey = key;
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+  let local = "";
+  try {
+    local = localStorage.getItem(key) || "";
+    confirmedLayout = localStorage.getItem(key + ":confirmed") || "";
+    saved = JSON.parse(local || "{}");
+  } catch {}
+  if (!local || local === confirmedLayout) {
+    try {
+      const response = await fetch(path + "/workspace");
+      if (response.ok) {
+        const {layout} = await response.json();
+        if (layout && workspaceHydrating) {
+          saved = layout;
+          local = confirmedLayout = JSON.stringify(layout);
+          try {
+            localStorage.setItem(key, local);
+            localStorage.setItem(key + ":confirmed", local);
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+  if (!workspaceHydrating) return;
+  workspaceHydrating = false;
+  queuedLayout = local;
   if (saved.camera) {
     Object.assign(workspaceCamera, saved.camera);
     paintWorkspace();
@@ -618,7 +715,11 @@ function restoreWorkspace(account) {
     panel.style.zIndex = record.z || "1";
     stacking = Math.max(stacking, Number(panel.style.zIndex));
     setWorkspaceWindow(panel, Boolean(record.open) || panel.id === "map-window", false);
-    if (record.url && panel.loadCharacter) panel.loadCharacter(record.url);
+    if (record.url && panel.loadCharacter) {
+      const url = new URL(record.url, location.origin);
+      if (url.origin === location.origin && (url.pathname === path + "/characters" ||
+          url.pathname.startsWith(path + "/characters/"))) panel.loadCharacter(url.href);
+    }
     else if (!panel.hidden) panel.openCharacterList?.();
   }
   let legacy = "";
@@ -628,6 +729,9 @@ function restoreWorkspace(account) {
     noteWindows.set(id, saved.notes?.[id] || (id === "notes" && legacy ? [{title:"Заметка", body:legacy}] : []));
     renderNotes(panel);
   }
+  if (queuedLayout && queuedLayout !== confirmedLayout) scheduleWorkspaceSave();
+  else layoutStatus(confirmedLayout ? "ok" : "idle", confirmedLayout
+    ? "Окна и заметки сохранены на сервере" : "Пока нет изменений для сохранения");
 }
 
 function setWorkspaceWindow(panel, open, interactive = true) {
@@ -837,16 +941,8 @@ function createNotesWindow(id = "note-" + crypto.randomUUID()) {
 for (const panel of workspace.querySelectorAll(".workspace-window")) registerWindow(panel);
 for (const id of ["settings", "notes"]) {
   const panel = byId(id + "-window");
-  byId(toggles[panel.id]).onclick = () => setWorkspaceWindow(panel, panel.hidden);
   byId(id + "-close").onclick = () => setWorkspaceWindow(panel, false);
 }
-byId("notes-new-window").onclick = () => {
-  const closed = [...workspace.querySelectorAll('.notes-window[data-window^="note-"]')].find(panel => panel.hidden);
-  const panel = closed || createNotesWindow();
-  if (!noteWindows.has(panel.dataset.window)) noteWindows.set(panel.dataset.window, []);
-  renderNotes(panel);
-  setWorkspaceWindow(panel, true);
-};
 
 function showRolls(rolls) {
   const entries = rolls.slice(-5).reverse().map(roll => {
@@ -865,7 +961,7 @@ function showRolls(rolls) {
 
 byId("dice-form").onsubmit = async event => {
   event.preventDefault();
-  if (!ready || !state?.scene) return;
+  if (!ready || !state) return;
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
@@ -944,11 +1040,7 @@ function setupCharacterWindow(window) {
   return window.openCharacterList;
 }
 
-const openCharacterList = setupCharacterWindow(characterDrawer);
-byId("characters-toggle").onclick = () => {
-  setWorkspaceWindow(characterDrawer, characterDrawer.hidden);
-  if (!characterDrawer.hidden) openCharacterList();
-};
+setupCharacterWindow(characterDrawer);
 byId("characters-close").onclick = () => setWorkspaceWindow(characterDrawer, false);
 function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
@@ -964,11 +1056,65 @@ function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   return panel;
 }
 
-byId("characters-new-window").onclick = () => {
-  const panel = createCharacterWindow();
-  setWorkspaceWindow(panel, true);
-  panel.openCharacterList();
+const launchTypes = {
+  settings: () => byId("settings-window"),
+  characters: () => characterDrawer.hidden ? characterDrawer : createCharacterWindow(),
+  notes: () => [...workspace.querySelectorAll(".notes-window")].find(panel => panel.hidden) || createNotesWindow(),
 };
 
+function launchWindow(kind, point) {
+  const panel = launchTypes[kind]();
+  if (kind === "notes") {
+    if (!noteWindows.has(panel.dataset.window)) noteWindows.set(panel.dataset.window, []);
+    renderNotes(panel);
+  }
+  if (point) {
+    const area = workspaceScroll.getBoundingClientRect();
+    panel.style.left = (point.x - area.left - workspaceCamera.x) / workspaceCamera.scale + "px";
+    panel.style.top = (point.y - area.top - workspaceCamera.y) / workspaceCamera.scale + "px";
+  }
+  setWorkspaceWindow(panel, true);
+  panel.openCharacterList?.();
+}
+
+for (const launcher of document.querySelectorAll("[data-launch]")) {
+  let drag;
+  let ghost;
+  let dragged = false;
+  launcher.onpointerdown = event => {
+    if (event.button !== 0) return;
+    dragged = false;
+    drag = {pointer:event.pointerId, x:event.clientX, y:event.clientY};
+    launcher.setPointerCapture(event.pointerId);
+  };
+  launcher.onpointermove = event => {
+    if (drag?.pointer !== event.pointerId) return;
+    if (!ghost && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 6) {
+      dragged = true;
+      ghost = document.createElement("span");
+      ghost.className = "window-drag-preview";
+      ghost.textContent = launcher.textContent.trim();
+      document.body.append(ghost);
+    }
+    if (ghost) {
+      ghost.style.left = event.clientX + 10 + "px";
+      ghost.style.top = event.clientY + 10 + "px";
+    }
+  };
+  launcher.onpointerup = event => {
+    if (drag?.pointer !== event.pointerId || !dragged) return;
+    const area = workspaceScroll.getBoundingClientRect();
+    if (event.clientX >= area.left && event.clientX < area.right &&
+        event.clientY >= area.top && event.clientY < area.bottom) {
+      launchWindow(launcher.dataset.launch, {x:event.clientX, y:event.clientY});
+    }
+  };
+  launcher.onlostpointercapture = () => { drag = null; ghost?.remove(); ghost = null; };
+  launcher.onclick = event => {
+    if (!dragged || event.detail === 0) launchWindow(launcher.dataset.launch);
+    dragged = false;
+  };
+}
+
 restoreWorkspace(workspace.dataset.account);
-window.addEventListener("pagehide", storeLayout);
+window.addEventListener("pagehide", () => flushWorkspace(true));

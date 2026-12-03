@@ -290,3 +290,25 @@ class TableTest(TestCase):
             invalid = client.get("/ui/invalid/salt-dice.css")
             self.assertEqual(invalid.status_code, 404)
             self.assertEqual(invalid.headers["cache-control"], "no-store")
+
+    def test_workspace_storage_is_private_to_account_and_campaign(self):
+        master, player, outsider = uuid4(), uuid4(), uuid4()
+        layout = {"windows": {}, "camera": {"scale": 1}, "notes": {"notes": [{"body": "Private"}]}}
+        with TemporaryDirectory() as directory, TestClient(create_app(Path(directory))) as client:
+            state = client.app.state
+            campaign = state.campaigns.create("Table", master).id
+            state.campaigns.join(player, state.campaigns.invite(campaign, master))
+            second = state.campaigns.create("Second", master).id
+            path = f"/tables/{campaign}/workspace"
+            for account in (master, player, outsider):
+                session = state.auth.create("session", {"account_id": str(account), "provider": "discord"}, 30)
+                client.cookies.set(SESSION_COOKIE, session)
+                if account == master:
+                    saved = client.post(path, json=layout, headers={"origin": state.auth_origin})
+                    self.assertEqual(saved.status_code, 201)
+                    self.assertEqual(client.get(path).json()["layout"], layout)
+                    self.assertIsNone(client.get(f"/tables/{second}/workspace").json()["layout"])
+                elif account == player:
+                    self.assertIsNone(client.get(path).json()["layout"])
+                else:
+                    self.assertEqual(client.get(path).status_code, 404)

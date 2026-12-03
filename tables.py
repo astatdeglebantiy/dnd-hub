@@ -198,4 +198,25 @@ async def update_scene(request: Request, campaign: FromPath[UUID], data: dict) -
     return Response({"scene": scene}, headers=HEADERS)
 
 
-tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map, assistant_role, update_scene])
+@get("/tables/{campaign:uuid}/workspace")
+async def get_workspace(request: Request, campaign: FromPath[UUID]) -> Response:
+    try:
+        layout = request.app.state.campaigns.workspace_layout(campaign, identity(request))
+    except PermissionError:
+        raise HTTPException(status_code=404) from None
+    return Response({"layout": layout}, headers=HEADERS)
+
+
+@post("/tables/{campaign:uuid}/workspace", request_max_body_size=512 * 1024)
+async def save_workspace(request: Request, campaign: FromPath[UUID], data: dict) -> Response:
+    require_origin(request)
+    try:
+        request.app.state.campaigns.workspace_layout(campaign, identity(request), data)
+    except PermissionError:
+        raise HTTPException(status_code=404) from None
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return Response({"saved": True}, headers=HEADERS)
+
+
+tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map, assistant_role, update_scene, get_workspace, save_workspace])
