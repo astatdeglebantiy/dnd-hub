@@ -139,48 +139,22 @@ body {
   line-height: 1.4;
 }
 
-.access {
-  position: relative;
-  width: min(100%, 19rem);
-  text-align: center;
-}
-
-.access .book-rule {
-  width: 100%;
-  margin: 0;
-}
-
-.access__content {
-  padding: 0.8rem 1.65rem;
-}
-
-.access::before,
-.access::after {
+.camp-border {
   position: absolute;
-  top: 50%;
-  width: min(6.5rem, 43%);
-  aspect-ratio: 8;
-  content: "";
-  background-color: var(--ornament);
-  mask: url("/assets/acanthus-rule.webp") center / contain no-repeat;
-  opacity: 0.68;
+  z-index: 2;
+  inset: -13px;
+  width: calc(100% + 26px);
+  height: calc(100% + 26px);
   pointer-events: none;
 }
 
-.access::before {
-  left: 0.5rem;
-  transform: translate(-50%, -50%) rotate(-90deg);
+.access {
+  width: min(100%, 19rem);
 }
 
-.access::after {
-  right: 0.5rem;
-  transform: translate(50%, -50%) rotate(90deg);
-}
-
-.access h2 {
-  margin: 0 0 0.4rem;
-  font-size: 1.55rem;
-  line-height: 1.1;
+.access .book-rule {
+  width: min(100%, 15rem);
+  margin: 0.5rem 0 0.65rem;
 }
 
 .access p {
@@ -188,6 +162,19 @@ body {
   color: var(--muted);
   font-size: 1.13rem;
   line-height: 1.35;
+}
+
+.access .auth-action {
+  margin-top: 0.5rem;
+  padding: 0.3rem 0;
+  border: 0;
+  border-bottom: 1px solid #99764c;
+  color: var(--ember);
+  background: none;
+}
+
+.access .auth-action:hover {
+  color: var(--light);
 }
 
 @media (max-width: 760px) {
@@ -298,4 +285,30 @@ body {
 
 .auth-panel .book-rule--closing {
   margin-bottom: 0;
+}
+
+
+.ornament-panel {
+  width: min(calc(100% - 2rem), 48rem);
+}
+
+.ornament-panel input[type="color"] {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.2rem;
+}
+
+#ornament-preview {
+  width: 100%;
+  height: clamp(10rem, 38vw, 18rem);
+  display: block;
+  margin-top: 1.5rem;
+}
+
+.ornament-panel select {
+  font: inherit;
+  color: var(--light);
+  background: var(--night);
+  border: 1px solid var(--line);
+  padding: 0.55rem 0.85rem;
 }

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Генератор узоров · Salt Dice</title>
+  <link rel="stylesheet" href="/assets/salt-dice.css">
+  <script type="module" src="/assets/ornaments.js"></script>
+</head>
+<body>
+  <main class="auth-panel ornament-panel">
+    <a class="auth-back" href="/">Salt Dice</a>
+    <h1>Генератор узоров</h1>
+    <form id="ornament-controls">
+      <label for="theme">Растения</label>
+      <select id="theme" name="theme">
+        <option value="rose">Роза и колючий плющ</option>
+        <option value="daisy">Ромашка и полевые цветы</option>
+      </select>
+      <label for="stem">Стебли и листья</label>
+      <input type="color" id="stem" name="stem" value="#9b825c">
+      <label for="flower">Лепестки</label>
+      <input type="color" id="flower" name="flower" value="#bd7478">
+      <label for="center">Серединка цветка</label>
+      <input type="color" id="center" name="center" value="#e8c48a">
+      <label for="seed">Seed узора</label>
+      <input id="seed" name="seed" value="Salt Dice" maxlength="80">
+      <button type="button" id="new-seed">Другой узор</button>
+      <button type="button" id="download-ornament">Скачать PNG</button>
+    </form>
+    <canvas id="ornament-preview" role="img" aria-label="Предпросмотр растительной рамки"></canvas>
+  </main>
+</body>
+</html>

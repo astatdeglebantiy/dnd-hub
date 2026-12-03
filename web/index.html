@@ -6,9 +6,11 @@
   <meta name="theme-color" content="#0b0c11">
   <title>Salt Dice</title>
   <link rel="stylesheet" href="/assets/salt-dice.css">
+  <script type="module" src="/assets/ornaments.js"></script>
 </head>
 <body>
   <main class="camp">
+    <canvas class="camp-border" aria-hidden="true"></canvas>
     <div class="camp__art">
       <img
         src="/assets/campfire.webp"
@@ -20,14 +22,10 @@
       <p class="camp__subtitle">Сообщество D&amp;D</p>
       <h1 id="title" class="wordmark">Salt <br>Dice</h1>
       <p class="camp__lead">Закрытый игровой стол для своих.</p>
-      <section class="access" aria-labelledby="access-title">
+      <section class="access" aria-label="Вход в сообщество">
         <div class="book-rule" aria-hidden="true"></div>
-        <div class="access__content">
-          <h2 id="access-title">Вход в сообщество</h2>
-          <p>Для регистрации понадобится приглашение.</p>
-          <a class="auth-action" href="/login">Войти</a>
-        </div>
-        <div class="book-rule book-rule--closing" aria-hidden="true"></div>
+        <p>Для регистрации понадобится приглашение.</p>
+        <a class="auth-action" href="/login">Войти в сообщество <span aria-hidden="true">→</span></a>
       </section>
     </section>
   </main>
