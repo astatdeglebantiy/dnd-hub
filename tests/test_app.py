@@ -8,6 +8,21 @@ from app import create_app
 
 
 class AppTest(TestCase):
+    def test_home_serves_page_and_assets(self) -> None:
+        with TemporaryDirectory() as directory:
+            with TestClient(create_app(Path(directory))) as client:
+                home = client.get("/")
+                style = client.get("/assets/salt-dice.css")
+                image = client.get("/assets/campfire.webp")
+
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("text/html", home.headers["content-type"])
+        self.assertIn("<title>Salt Dice</title>", home.text)
+        self.assertEqual(style.status_code, 200)
+        self.assertIn("text/css", style.headers["content-type"])
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(image.headers["content-type"], "image/webp")
+
     def test_health(self) -> None:
         with TemporaryDirectory() as directory:
             with TestClient(create_app(Path(directory))) as client:
