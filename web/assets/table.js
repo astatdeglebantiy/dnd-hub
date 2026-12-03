@@ -100,8 +100,8 @@ function fitMap() {
 
 function mapCell(clientX, clientY) {
   const bounds = board.getBoundingClientRect();
-  const x = (clientX - bounds.left) / (44 * camera.scale);
-  const y = (clientY - bounds.top) / (44 * camera.scale);
+  const x = (clientX - bounds.left) / (44 * camera.scale * workspaceCamera.scale);
+  const y = (clientY - bounds.top) / (44 * camera.scale * workspaceCamera.scale);
   if (x < 0 || y < 0 || x >= state.grid.columns || y >= state.grid.rows) return null;
   return {x, y};
 }
@@ -148,7 +148,7 @@ viewport.addEventListener("wheel", event => {
   event.preventDefault();
   const bounds = viewport.getBoundingClientRect();
   zoomAt(camera.scale * (event.deltaY < 0 ? 1.14 : 1 / 1.14),
-    event.clientX - bounds.left, event.clientY - bounds.top);
+    (event.clientX - bounds.left) / workspaceCamera.scale, (event.clientY - bounds.top) / workspaceCamera.scale);
 }, {passive: false});
 
 viewport.addEventListener("pointerdown", event => {
@@ -190,8 +190,8 @@ viewport.addEventListener("pointermove", event => {
     liveMark = line(points, gesture.color);
     return;
   }
-  const dx = event.clientX - gesture.x;
-  const dy = event.clientY - gesture.y;
+  const dx = (event.clientX - gesture.x) / workspaceCamera.scale;
+  const dy = (event.clientY - gesture.y) / workspaceCamera.scale;
   if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
   if (!gesture.moved) {
     gesture.moved = true;
@@ -228,8 +228,8 @@ function finishGesture(event) {
   if (!finished.moved || finished.pan || event.type !== "pointerup" || !ready) return;
   if (!mapCell(event.clientX, event.clientY)) return;
   const cell = {
-    x: Math.max(0, Math.min(state.grid.columns - 0.0001, finished.origin.x + (event.clientX - finished.x) / (44 * camera.scale))),
-    y: Math.max(0, Math.min(state.grid.rows - 0.0001, finished.origin.y + (event.clientY - finished.y) / (44 * camera.scale))),
+    x: Math.max(0, Math.min(state.grid.columns - 0.0001, finished.origin.x + (event.clientX - finished.x) / (44 * camera.scale * workspaceCamera.scale))),
+    y: Math.max(0, Math.min(state.grid.rows - 0.0001, finished.origin.y + (event.clientY - finished.y) / (44 * camera.scale * workspaceCamera.scale))),
   };
   saveToken({kind: "move", id: finished.id, snap: snap}, cell);
 }
@@ -550,81 +550,303 @@ byId("assistant-role").onsubmit = async event => {
 
 const workspace = byId("workspace");
 const workspaceScroll = byId("workspace-scroll");
-const workspaceNotes = byId("workspace-notes");
+const workspaceCamera = {x: 0, y: 0, scale: 1};
 let workspaceKey;
 let stacking = 1;
 let extraSheet = 0;
 let activeSheet = null;
 let activeSheetName = "";
+let canvasDrag;
+let heldSpace = false;
 const toggles = {
   "settings-window": "panel-toggle", "notes-window": "notes-toggle", "character-drawer": "characters-toggle",
 };
+const noteWindows = new Map();
+
+function paintWorkspace() {
+  workspace.style.transform = `translate(${workspaceCamera.x}px,${workspaceCamera.y}px) scale(${workspaceCamera.scale})`;
+  workspaceScroll.style.backgroundSize = `${Math.max(5, 20 * workspaceCamera.scale)}px ${Math.max(5, 20 * workspaceCamera.scale)}px`;
+  workspaceScroll.style.backgroundPosition = `${workspaceCamera.x}px ${workspaceCamera.y}px`;
+}
 
 function storeLayout() {
   if (!workspaceKey) return;
-  const layout = {};
-  for (const window of workspace.querySelectorAll("[data-window]")) {
-    layout[window.dataset.window] = [window.style.left, window.style.top];
+  const windows = {};
+  for (const panel of workspace.querySelectorAll("[data-window]")) {
+    windows[panel.dataset.window] = {
+      left: panel.style.left, top: panel.style.top, width: panel.style.width, height: panel.style.height,
+      title: panel.dataset.customTitle || "", url: panel.dataset.characterUrl || "", open: !panel.hidden,
+      z: panel.style.zIndex,
+    };
   }
-  try { localStorage.setItem(workspaceKey, JSON.stringify(layout)); } catch {}
+  try {
+    localStorage.setItem(workspaceKey, JSON.stringify({
+      windows, camera: workspaceCamera, notes: Object.fromEntries(noteWindows),
+    }));
+  } catch {}
 }
 
 function restoreWorkspace(account) {
   const key = "salt-workspace:" + path + ":" + account;
   if (workspaceKey === key) return;
   workspaceKey = key;
-  try {
-    const layout = JSON.parse(localStorage.getItem(key) || "{}");
-    for (const window of workspace.querySelectorAll("[data-window]")) {
-      const position = layout[window.dataset.window];
-      if (Array.isArray(position)) [window.style.left, window.style.top] = position;
-    }
-    workspaceNotes.value = localStorage.getItem(key + ":notes") || "";
-  } catch {}
-}
-
-workspaceNotes.oninput = () => {
-  if (!workspaceKey) return;
-  try { localStorage.setItem(workspaceKey + ":notes", workspaceNotes.value); } catch {}
-};
-
-function setWorkspaceWindow(window, open) {
-  window.hidden = !open;
-  if (open) {
-    window.style.zIndex = ++stacking;
-    window.scrollIntoView({block: "nearest", inline: "nearest"});
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+  if (saved.camera) {
+    Object.assign(workspaceCamera, saved.camera);
+    paintWorkspace();
   }
-  const button = byId(toggles[window.id]);
+  const windows = saved.windows || saved;
+  for (const id of Object.keys(windows)) {
+    if (id.startsWith("note-")) createNotesWindow(id);
+    if (id.startsWith("sheet-")) createCharacterWindow(id);
+  }
+  for (const panel of workspace.querySelectorAll("[data-window]")) {
+    const record = windows[panel.dataset.window];
+    if (Array.isArray(record)) {
+      [panel.style.left, panel.style.top] = record;
+      continue;
+    }
+    if (!record) continue;
+    for (const property of ["left", "top", "width", "height"]) {
+      panel.style[property] = record[property] || "";
+    }
+    if (record.title) {
+      panel.dataset.customTitle = record.title;
+      updateWindowTitle(panel);
+    }
+    panel.style.zIndex = record.z || "1";
+    stacking = Math.max(stacking, Number(panel.style.zIndex));
+    setWorkspaceWindow(panel, Boolean(record.open) || panel.id === "map-window", false);
+    if (record.url && panel.loadCharacter) panel.loadCharacter(record.url);
+    else if (!panel.hidden) panel.openCharacterList?.();
+  }
+  let legacy = "";
+  try { legacy = localStorage.getItem(key + ":notes") || ""; } catch {}
+  for (const panel of workspace.querySelectorAll(".notes-window")) {
+    const id = panel.dataset.window;
+    noteWindows.set(id, saved.notes?.[id] || (id === "notes" && legacy ? [{title:"Заметка", body:legacy}] : []));
+    renderNotes(panel);
+  }
+}
+
+function setWorkspaceWindow(panel, open, interactive = true) {
+  panel.hidden = !open;
+  if (open && interactive) {
+    panel.style.zIndex = ++stacking;
+    const bounds = panel.getBoundingClientRect();
+    const area = workspaceScroll.getBoundingClientRect();
+    if (bounds.right < area.left || bounds.left > area.right - 45 ||
+        bounds.top > area.bottom - 35 || bounds.top < area.top - 15) {
+      workspaceCamera.x = 24 - panel.offsetLeft * workspaceCamera.scale;
+      workspaceCamera.y = 24 - panel.offsetTop * workspaceCamera.scale;
+      paintWorkspace();
+    }
+  }
+  const button = byId(toggles[panel.id]);
   if (button) button.setAttribute("aria-expanded", String(open));
+  if (interactive) storeLayout();
 }
 
-function registerWindow(window) {
-  window.addEventListener("pointerdown", () => { window.style.zIndex = ++stacking; });
-  const title = window.querySelector(".window-title");
-  let drag;
-  title.onpointerdown = event => {
-    if (event.button !== 0 || event.target.closest("button")) return;
-    drag = {id: event.pointerId, x: event.clientX - window.offsetLeft,
-      y: event.clientY - window.offsetTop, sx: workspaceScroll.scrollLeft, sy: workspaceScroll.scrollTop};
-    title.setPointerCapture(event.pointerId);
-  };
-  title.onpointermove = event => {
-    if (drag?.id !== event.pointerId) return;
-    const x = event.clientX - drag.x + workspaceScroll.scrollLeft - drag.sx;
-    const y = event.clientY - drag.y + workspaceScroll.scrollTop - drag.sy;
-    window.style.left = Math.min(workspace.clientWidth - 130, Math.max(0, x)) + "px";
-    window.style.top = Math.min(workspace.clientHeight - 48, Math.max(0, y)) + "px";
-  };
-  title.onlostpointercapture = () => { if (drag) storeLayout(); drag = null; };
+function updateWindowTitle(panel) {
+  panel.querySelector(".window-title strong").textContent = panel.dataset.customTitle || panel.dataset.suggestedTitle;
 }
 
-for (const window of workspace.querySelectorAll(".workspace-window")) registerWindow(window);
+function registerWindow(panel) {
+  panel.addEventListener("pointerdown", () => { panel.style.zIndex = ++stacking; });
+  const title = panel.querySelector(".window-title");
+  if (!panel.classList.contains("map-window")) {
+    const body = document.createElement("div");
+    body.className = "window-body";
+    for (const child of [...panel.children]) if (child !== title) body.append(child);
+    panel.append(body);
+  }
+  panel.dataset.suggestedTitle = title.querySelector("strong").textContent;
+  const rename = document.createElement("button");
+  rename.type = "button";
+  rename.textContent = "✎";
+  rename.setAttribute("aria-label", "Переименовать окно");
+  rename.title = "Переименовать окно";
+  rename.onclick = () => {
+    const value = prompt("Название окна. Пустое поле вернёт предлагаемое название.",
+      panel.dataset.customTitle || panel.dataset.suggestedTitle);
+    if (value === null) return;
+    panel.dataset.customTitle = value.trim().slice(0, 80);
+    updateWindowTitle(panel);
+    storeLayout();
+  };
+  title.querySelector("strong").after(rename);
+  const resize = document.createElement("button");
+  resize.type = "button";
+  resize.className = "window-resize";
+  resize.textContent = "◢";
+  resize.setAttribute("aria-label", "Изменить размер окна");
+  resize.title = "Перетащи для изменения размера. Стрелки тоже работают.";
+  panel.append(resize);
+  resize.onkeydown = event => {
+    const delta = {ArrowLeft:[-20,0], ArrowRight:[20,0], ArrowUp:[0,-20], ArrowDown:[0,20]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    panel.style.width = Math.max(240, panel.offsetWidth + delta[0]) + "px";
+    panel.style.height = Math.max(140, panel.offsetHeight + delta[1]) + "px";
+    storeLayout();
+  };
+  for (const handle of [title, resize]) {
+    let drag;
+    handle.onpointerdown = event => {
+      if (event.button !== 0 || (handle === title && event.target.closest("button"))) return;
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
+        left:panel.offsetLeft, top:panel.offsetTop, width:panel.offsetWidth, height:panel.offsetHeight};
+      handle.setPointerCapture(event.pointerId);
+    };
+    handle.onpointermove = event => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = (event.clientX - drag.x) / workspaceCamera.scale;
+      const dy = (event.clientY - drag.y) / workspaceCamera.scale;
+      if (handle === title) {
+        panel.style.left = drag.left + dx + "px";
+        panel.style.top = drag.top + dy + "px";
+      } else {
+        panel.style.width = Math.max(240, drag.width + dx) + "px";
+        panel.style.height = Math.max(140, drag.height + dy) + "px";
+      }
+    };
+    handle.onlostpointercapture = () => { if (drag) storeLayout(); drag = null; };
+  }
+}
+
+function zoomWorkspace(factor, x, y) {
+  const scale = Math.min(3, Math.max(.2, workspaceCamera.scale * factor));
+  const ratio = scale / workspaceCamera.scale;
+  workspaceCamera.x = x - (x - workspaceCamera.x) * ratio;
+  workspaceCamera.y = y - (y - workspaceCamera.y) * ratio;
+  workspaceCamera.scale = scale;
+  paintWorkspace();
+  storeLayout();
+}
+
+byId("workspace-home").onclick = () => {
+  Object.assign(workspaceCamera, {x:0, y:0, scale:1});
+  const map = byId("map-window");
+  workspaceCamera.x = 8 - map.offsetLeft;
+  workspaceCamera.y = 8 - map.offsetTop;
+  paintWorkspace();
+  storeLayout();
+};
+for (const [id, factor] of [["workspace-zoom-in",1.2], ["workspace-zoom-out",1/1.2]]) {
+  byId(id).onclick = () => zoomWorkspace(factor, workspaceScroll.clientWidth / 2, workspaceScroll.clientHeight / 2);
+}
+const canvasHand = byId("workspace-pan");
+canvasHand.onclick = () => {
+  const enabled = canvasHand.getAttribute("aria-pressed") !== "true";
+  canvasHand.setAttribute("aria-pressed", String(enabled));
+  workspaceScroll.classList.toggle("canvas-hand", enabled);
+};
+document.addEventListener("keydown", event => {
+  if (event.code !== "Space" || event.target.closest("button, input, textarea, select, a, [contenteditable]")) return;
+  event.preventDefault();
+  heldSpace = true;
+});
+document.addEventListener("keyup", event => { if (event.code === "Space") heldSpace = false; });
+window.addEventListener("blur", () => { heldSpace = false; });
+workspaceScroll.addEventListener("wheel", event => {
+  if (!event.ctrlKey && !event.metaKey && event.target.closest(".workspace-window")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const bounds = workspaceScroll.getBoundingClientRect();
+  zoomWorkspace(Math.exp(-event.deltaY * .002), event.clientX - bounds.left, event.clientY - bounds.top);
+}, {capture:true, passive:false});
+workspaceScroll.addEventListener("pointerdown", event => {
+  const hand = canvasHand.getAttribute("aria-pressed") === "true";
+  const blank = !event.target.closest(".workspace-window");
+  if (event.button !== 1 && !(event.button === 0 && (hand || heldSpace || blank))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  canvasDrag = {id:event.pointerId, x:event.clientX - workspaceCamera.x, y:event.clientY - workspaceCamera.y};
+  workspaceScroll.setPointerCapture(event.pointerId);
+}, true);
+workspaceScroll.onpointermove = event => {
+  if (canvasDrag?.id !== event.pointerId) return;
+  workspaceCamera.x = event.clientX - canvasDrag.x;
+  workspaceCamera.y = event.clientY - canvasDrag.y;
+  paintWorkspace();
+};
+workspaceScroll.onlostpointercapture = () => { if (canvasDrag) storeLayout(); canvasDrag = null; };
+
+function positionNewWindow(panel) {
+  const offset = 30 + (++extraSheet % 6) * 28;
+  panel.style.left = (offset - workspaceCamera.x) / workspaceCamera.scale + "px";
+  panel.style.top = (offset - workspaceCamera.y) / workspaceCamera.scale + "px";
+}
+
+function renderNotes(panel) {
+  const records = noteWindows.get(panel.dataset.window);
+  const container = panel.querySelector(".notes-content");
+  container.replaceChildren();
+  const add = document.createElement("button");
+  add.type = "button";
+  add.textContent = "+ Заметка";
+  add.onclick = () => {
+    records.push({title:"", body:""});
+    storeLayout();
+    renderNotes(panel);
+    container.querySelector(".note-card:last-child input").focus();
+  };
+  container.append(add);
+  function move(from, to) {
+    if (from === to || to < 0 || to >= records.length) return;
+    records.splice(to, 0, records.splice(from, 1)[0]);
+    storeLayout();
+    renderNotes(panel);
+  }
+  let dragged = null;
+  records.forEach((note, index) => {
+    const card = document.createElement("article");
+    card.className = "note-card";
+    card.innerHTML = '<div class="note-toolbar"><button type="button" draggable="true" title="Перетащи заметку" aria-label="Перетащить заметку">⠿</button><button type="button" aria-label="Выше">↑</button><button type="button" aria-label="Ниже">↓</button></div><input aria-label="Название заметки" placeholder="Название"><textarea aria-label="Текст заметки" maxlength="16000"></textarea>';
+    const [handle, up, down] = card.querySelectorAll("button");
+    handle.ondragstart = event => { dragged = index; event.dataTransfer.setData("text/plain", String(index)); };
+    handle.ondragend = () => { dragged = null; };
+    card.ondragover = event => { if (dragged !== null) event.preventDefault(); };
+    card.ondrop = event => { event.preventDefault(); if (dragged !== null) move(dragged, index); dragged = null; };
+    up.disabled = index === 0;
+    down.disabled = index === records.length - 1;
+    up.onclick = () => move(index, index - 1);
+    down.onclick = () => move(index, index + 1);
+    for (const [selector, key] of [["input","title"], ["textarea","body"]]) {
+      const field = card.querySelector(selector);
+      field.value = note[key];
+      field.oninput = () => { note[key] = field.value; storeLayout(); };
+    }
+    container.append(card);
+  });
+}
+
+function createNotesWindow(id = "note-" + crypto.randomUUID()) {
+  const panel = document.createElement("section");
+  panel.className = "workspace-window notes-window";
+  panel.dataset.window = id;
+  panel.innerHTML = '<header class="window-title"><strong>Личные заметки</strong><button type="button">Закрыть</button></header><div class="notes-content"></div>';
+  workspace.append(panel);
+  positionNewWindow(panel);
+  registerWindow(panel);
+  panel.querySelector(".window-title button:last-child").onclick = () => setWorkspaceWindow(panel, false);
+  return panel;
+}
+
+for (const panel of workspace.querySelectorAll(".workspace-window")) registerWindow(panel);
 for (const id of ["settings", "notes"]) {
-  const window = byId(id + "-window");
-  byId(toggles[window.id]).onclick = () => setWorkspaceWindow(window, window.hidden);
-  byId(id + "-close").onclick = () => setWorkspaceWindow(window, false);
+  const panel = byId(id + "-window");
+  byId(toggles[panel.id]).onclick = () => setWorkspaceWindow(panel, panel.hidden);
+  byId(id + "-close").onclick = () => setWorkspaceWindow(panel, false);
 }
-byId("workspace-home").onclick = () => workspaceScroll.scrollTo(0, 0);
+byId("notes-new-window").onclick = () => {
+  const closed = [...workspace.querySelectorAll('.notes-window[data-window^="note-"]')].find(panel => panel.hidden);
+  const panel = closed || createNotesWindow();
+  if (!noteWindows.has(panel.dataset.window)) noteWindows.set(panel.dataset.window, []);
+  renderNotes(panel);
+  setWorkspaceWindow(panel, true);
+};
 
 function showRolls(rolls) {
   const entries = rolls.slice(-5).reverse().map(roll => {
@@ -688,8 +910,12 @@ function setupCharacterWindow(window) {
       const markup = await response.text();
       if (request.signal.aborted) return;
       content.innerHTML = markup;
+      window.dataset.characterUrl = response.url;
       const form = content.querySelector(".character-sheet-form");
       if (form) initCharacterForm(form);
+      window.dataset.suggestedTitle = form?.dataset.name || "Персонажи";
+      updateWindowTitle(window);
+      storeLayout();
       focusSheet();
       status.textContent = options ? "Лист сохранён." : "";
     } catch (error) {
@@ -713,7 +939,9 @@ function setupCharacterWindow(window) {
       if (button) button.disabled = false;
     }
   });
-  return () => { if (!content.hasChildNodes()) load(characterDrawer.dataset.src); };
+  window.loadCharacter = load;
+  window.openCharacterList = () => { if (!content.hasChildNodes()) load(characterDrawer.dataset.src); };
+  return window.openCharacterList;
 }
 
 const openCharacterList = setupCharacterWindow(characterDrawer);
@@ -722,20 +950,25 @@ byId("characters-toggle").onclick = () => {
   if (!characterDrawer.hidden) openCharacterList();
 };
 byId("characters-close").onclick = () => setWorkspaceWindow(characterDrawer, false);
-byId("characters-new-window").onclick = () => {
-  if (workspace.querySelectorAll(".extra-sheet-window").length >= 8) {
-    statusLine.textContent = "Можно открыть до восьми дополнительных листов.";
-    return;
-  }
-  const window = document.createElement("section");
-  window.className = "workspace-window character-drawer extra-sheet-window";
-  window.style.left = Math.max(0, workspaceScroll.scrollLeft + 30 + (++extraSheet % 6) * 35) + "px";
-  window.style.top = workspaceScroll.scrollTop + 28 + (extraSheet % 6) * 35 + "px";
-  window.innerHTML = '<header class="window-title"><strong>Лист персонажа</strong><button type="button">Закрыть</button></header>'
+function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
+  const panel = document.createElement("section");
+  panel.className = "workspace-window character-drawer extra-sheet-window";
+  panel.dataset.window = id;
+  panel.innerHTML = '<header class="window-title"><strong>Лист персонажа</strong><button type="button">Закрыть</button></header>'
     + '<p class="character-pane-status" role="status"></p><div class="character-pane-content auth-panel character-panel"></div>';
-  workspace.append(window);
-  registerWindow(window);
-  window.querySelector("button").onclick = () => window.remove();
-  setWorkspaceWindow(window, true);
-  setupCharacterWindow(window)();
+  workspace.append(panel);
+  positionNewWindow(panel);
+  registerWindow(panel);
+  panel.querySelector(".window-title button:last-child").onclick = () => { panel.remove(); storeLayout(); };
+  setupCharacterWindow(panel);
+  return panel;
+}
+
+byId("characters-new-window").onclick = () => {
+  const panel = createCharacterWindow();
+  setWorkspaceWindow(panel, true);
+  panel.openCharacterList();
 };
+
+restoreWorkspace(workspace.dataset.account);
+window.addEventListener("pagehide", storeLayout);

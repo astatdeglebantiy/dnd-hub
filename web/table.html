@@ -10,10 +10,10 @@
 </head>
 <body><main class="table-page">
 <header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1><label for="scene">Сцена</label><select id="scene"></select>
-<button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="notes-toggle" type="button" aria-expanded="false" aria-controls="notes-window">Заметки</button><button id="workspace-home" type="button">К началу</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="settings-window">Настройки карты</button></header>
+<button id="characters-toggle" type="button" aria-expanded="false" aria-controls="character-drawer">Персонажи</button><button id="notes-toggle" type="button" aria-expanded="false" aria-controls="notes-window">Заметки</button><button id="notes-new-window" type="button">+ Заметки</button><button id="workspace-pan" type="button" aria-pressed="false" title="Панорамирование холста">Рука</button><button id="workspace-zoom-out" type="button" aria-label="Уменьшить холст">−</button><button id="workspace-zoom-in" type="button" aria-label="Увеличить холст">+</button><button id="workspace-home" type="button">К началу</button><button id="panel-toggle" type="button" aria-expanded="false" aria-controls="settings-window">Настройки карты</button></header>
 <p id="status" role="status">Подключение…</p>
 <div id="workspace-scroll" class="table-layout">
-<div id="workspace" class="workspace">
+<div id="workspace" class="workspace" data-account="$workspace_account">
 <section id="character-drawer" class="workspace-window character-drawer" data-window="characters" hidden aria-label="Листы персонажей" data-src="$characters?fragment=1">
   <header class="window-title"><strong>Персонажи</strong>
     <button id="characters-new-window" type="button">Ещё окно</button>
@@ -95,7 +95,7 @@
 </section></aside></section>
 <section id="notes-window" class="workspace-window notes-window" data-window="notes" hidden>
   <header class="window-title"><strong>Личные заметки</strong><button id="notes-close" type="button">Закрыть</button></header>
-  <label class="notes-field">Заметки кампании<textarea id="workspace-notes" maxlength="16000"></textarea></label>
+  <div class="notes-content"></div>
 </section>
 </div></div>
 <section class="dice-tray" aria-label="Общие броски">

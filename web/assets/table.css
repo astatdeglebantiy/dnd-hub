@@ -168,3 +168,29 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
 }
 
 .workspace-window { z-index:1; }
+
+.table-layout {
+  overflow:hidden; overflow:clip; touch-action:none;
+  background:radial-gradient(#4b4035 1px, transparent 1px) #141316; background-size:20px 20px;
+}
+.workspace { width:0; height:0; background:none; transform-origin:0 0; }
+.workspace-window { resize:none; }
+.canvas-hand { cursor:grab; }
+#workspace-pan[aria-pressed=true] { color:var(--ember); border-color:var(--ember); }
+.window-title strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.window-resize {
+  position:sticky; z-index:10; bottom:0; left:100%; width:1.65rem; height:1.65rem;
+  padding:0; background:#211c1a; color:var(--ember); border:1px solid var(--line);
+  cursor:nwse-resize; touch-action:none;
+}
+.map-window .window-resize { position:absolute; left:auto; right:0; }
+.notes-content { padding:.65rem; display:grid; gap:.65rem; }
+.note-card { display:grid; gap:.35rem; padding:.5rem; border:1px solid var(--line); }
+.note-toolbar { display:flex; gap:.3rem; }
+.notes-content :is(button,input,textarea) { font:inherit; color:var(--light); background:var(--night); border:1px solid var(--line); padding:.3rem; }
+.note-card textarea { min-height:5rem; resize:vertical; }
+
+.workspace-window { overflow:hidden; }
+.workspace-window:not([hidden]):not(.map-window) { display:grid; grid-template-rows:auto minmax(0,1fr); }
+.workspace-window .window-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding-bottom:1.65rem; touch-action:pan-y; }
+.workspace-window .window-resize { position:absolute; left:auto; right:0; }

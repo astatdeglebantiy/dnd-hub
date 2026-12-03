@@ -58,7 +58,7 @@ async def table(request: Request, campaign: FromPath[UUID]) -> Response:
     except PermissionError:
         raise HTTPException(status_code=404)
     return render("table", title=escape(store.get(campaign).name), gm="" if board["role"] in ("gm", "assistant") else "hidden",
-                  master="" if board["role"] == "gm" else "hidden", characters=f"{table_url(campaign)}/characters")
+                  master="" if board["role"] == "gm" else "hidden", characters=f"{table_url(campaign)}/characters", workspace_account=board["account"])
 
 
 @post("/tables/{campaign:uuid}/invite")
