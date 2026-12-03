@@ -1082,11 +1082,11 @@ function createNotesWindow(id = "note-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
   panel.className = "workspace-window notes-window";
   panel.dataset.window = id;
-  panel.innerHTML = '<header class="window-title"><strong>Личные заметки</strong><button type="button">Закрыть</button></header><div class="notes-content"></div>';
+  panel.innerHTML = '<header class="window-title"><strong>Личные заметки</strong><button class="window-icon window-close" type="button">×</button></header><div class="notes-content"></div>';
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  closeWithConfirmation(panel.querySelector(".window-title button:last-child"), () => setWorkspaceWindow(panel, false));
+  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), () => setWorkspaceWindow(panel, false));
   return panel;
 }
 
@@ -1185,7 +1185,7 @@ function setupCharacterWindow(window) {
     const anchor = event.target.closest("a");
     if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (anchor.hasAttribute("data-character-close")) window.querySelector(".window-close").click();
+    if (anchor.hasAttribute("data-character-close")) window.querySelector(".window-title > .window-close").click();
     else load(anchor.href);
   });
   content.addEventListener("submit", async event => {
@@ -1209,12 +1209,12 @@ function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
   panel.className = "workspace-window character-drawer extra-sheet-window";
   panel.dataset.window = id;
-  panel.innerHTML = '<header class="window-title"><strong>Лист персонажа</strong><button type="button">Закрыть</button></header>'
+  panel.innerHTML = '<header class="window-title"><strong>Лист персонажа</strong><button class="window-icon window-close" type="button">×</button></header>'
     + '<p class="character-pane-status" role="status"></p><div class="character-pane-content auth-panel character-panel"></div>';
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  closeWithConfirmation(panel.querySelector(".window-title button:last-child"), () => { panel.remove(); arrangeDockedWindows(); storeLayout(); });
+  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), () => { panel.remove(); arrangeDockedWindows(); storeLayout(); });
   setupCharacterWindow(panel);
   return panel;
 }
