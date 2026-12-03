@@ -29,6 +29,13 @@ function draw(snapshot) {
     byId("rows").value = grid.rows;
   }
   if (grid.image && grid.image !== state?.grid.image) board.style.backgroundImage = "url(" + path + "/map?v=" + grid.image + ")";
+  if (!state || state.role !== snapshot.role) {
+    const roles = {gm: "мастер", assistant: "помощник мастера", player: "игрок"};
+    statusLine.textContent = "За столом · " + roles[snapshot.role];
+    byId("workshop").hidden = snapshot.role === "player";
+    byId("master-tools").hidden = snapshot.role !== "gm";
+    pending = null;
+  }
   state = snapshot;
   byId("account").textContent = state.account;
   const selected = choices.value;
@@ -43,7 +50,7 @@ function draw(snapshot) {
     cell.textContent += (cell.textContent ? ", " : "") + token.name;
     cell.className = "occupied";
     cell.title = cell.textContent;
-    if (state.role === "gm" || token.owner === state.account) {
+    if (state.role !== "player" || token.owner === state.account) {
       choices.add(new Option(token.name + (token.hidden ? " · скрыта" : ""), id));
       if (selected === id) cell.classList.add("selected");
     }
@@ -67,7 +74,7 @@ board.addEventListener("click", async event => {
   const y = Math.floor(index / state.grid.columns);
   if (!pending && !choices.value) {
     const own = Object.entries(state.tokens).find(([, t]) =>
-      t.x === x && t.y === y && (state.role === "gm" || t.owner === state.account));
+      t.x === x && t.y === y && (state.role !== "player" || t.owner === state.account));
     if (own) { choices.value = own[0]; draw(state); }
     return;
   }
@@ -101,12 +108,13 @@ function connect() {
   };
   socket.onmessage = event => {
     draw(JSON.parse(event.data));
-    if (!ready) statusLine.textContent = state.role === "gm" ? "За столом · мастер" : "За столом · игрок";
+
     ready = true;
   };
   socket.onclose = event => {
     clearInterval(timer);
     ready = false;
+    state = undefined;
     if (stopped) return;
     if (event.code === 1008) { statusLine.textContent = "Доступ закрыт. Проверь вход в аккаунт."; return; }
     statusLine.textContent = "Восстанавливаем связь…";
@@ -147,4 +155,17 @@ byId("map").onchange = async event => {
     statusLine.textContent = "Карта сохранена.";
   } catch (error) { statusLine.textContent = error.message; }
   event.target.value = "";
+};
+
+byId("assistant-role").onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await post("assistant", {
+      account: byId("assistant-id").value.trim(),
+      enabled: event.submitter.value === "grant"
+    });
+    statusLine.textContent = "Роль участника обновлена.";
+  } catch (error) {
+    statusLine.textContent = error.message;
+  }
 };

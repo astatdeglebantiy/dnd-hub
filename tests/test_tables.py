@@ -77,3 +77,25 @@ class TableTest(TestCase):
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect(url, headers={"origin": "https://example.org"}):
                     self.fail("Socket unexpectedly accepted")
+
+    def test_assistant_requires_moderation_and_is_scoped_to_campaign(self):
+        master, member = uuid4(), uuid4()
+        with TemporaryDirectory() as directory:
+            store = CampaignStore(Path(directory))
+            try:
+                first = store.create("Лес", master).id
+                second = store.create("Башня", master).id
+                store.join(member, store.invite(first, master))
+                store.join(member, store.invite(second, master))
+                with self.assertRaises(ValueError):
+                    store.set_assistant(first, master, member, True)
+                store.set_moderator(member, True)
+                with self.assertRaises(PermissionError):
+                    store.set_assistant(first, member, member, True)
+                store.set_assistant(first, master, member, True)
+                self.assertEqual(store.board(first, member)["role"], "assistant")
+                self.assertEqual(store.board(second, member)["role"], "player")
+                store.set_moderator(member, False)
+                self.assertEqual(store.board(first, member)["role"], "player")
+            finally:
+                store.close()

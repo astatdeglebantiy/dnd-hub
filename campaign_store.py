@@ -93,6 +93,43 @@ class CampaignStore:
                 tx.delete(key)
         return campaign
 
+    @staticmethod
+    def moderator_key(account: UUID) -> bytes:
+        return b"moderator:" + account.bytes
+
+    def set_moderator(self, account: UUID, enabled: bool) -> None:
+        with self._environment.begin(write=True) as tx:
+            if enabled:
+                tx.put(self.moderator_key(account), b"1")
+            else:
+                tx.delete(self.moderator_key(account))
+                prefix = b"member:" + account.bytes
+                with tx.cursor() as cursor:
+                    if cursor.set_range(prefix):
+                        keys = []
+                        for key, role in cursor:
+                            if not key.startswith(prefix):
+                                break
+                            if role == b"assistant":
+                                keys.append(key)
+                        for key in keys:
+                            tx.put(key, b"player")
+
+    def is_moderator(self, account: UUID) -> bool:
+        with self._environment.begin() as tx:
+            return tx.get(self.moderator_key(account)) is not None
+
+    def set_assistant(self, campaign: UUID, master: UUID, account: UUID, enabled: bool) -> None:
+        with self._environment.begin(write=True) as tx:
+            if tx.get(self.member_key(master, campaign)) != b"gm":
+                raise PermissionError
+            key = self.member_key(account, campaign)
+            if tx.get(key) not in (b"player", b"assistant"):
+                raise ValueError("Укажи ID игрока этой кампании.")
+            if enabled and not tx.get(self.moderator_key(account)):
+                raise ValueError("Помощником можно назначить только модератора.")
+            tx.put(key, b"assistant" if enabled else b"player")
+
     def board(self, campaign: UUID, account: UUID, action: dict | None = None) -> dict:
         with self._environment.begin(write=action is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -105,7 +142,7 @@ class CampaignStore:
             if action is not None:
                 kind = action.get("kind")
                 if kind == "place":
-                    if role != b"gm":
+                    if role not in (b"gm", b"assistant"):
                         raise PermissionError
                     name = action.get("name")
                     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 50:
@@ -121,10 +158,10 @@ class CampaignStore:
                     token_id = action.get("id")
                     if token_id not in tokens:
                         raise ValueError("Фишка отсутствует.")
-                    if role != b"gm" and (tokens[token_id]["owner"] != str(account) or tokens[token_id].get("hidden")):
+                    if role not in (b"gm", b"assistant") and (tokens[token_id]["owner"] != str(account) or tokens[token_id].get("hidden")):
                         raise PermissionError
                 elif kind in {"grid", "hide", "remove"}:
-                    if role != b"gm":
+                    if role not in (b"gm", b"assistant"):
                         raise PermissionError
                     if kind == "grid":
                         for field, axis in (("columns", "x"), ("rows", "y")):
@@ -153,7 +190,7 @@ class CampaignStore:
                         raise ValueError("Выбери клетку внутри карты.")
                     tokens[token_id][axis] = coordinate
                 tx.put(key, json.dumps(tokens, ensure_ascii=False).encode())
-            if role != b"gm":
+            if role not in (b"gm", b"assistant"):
                 tokens = {key: token for key, token in tokens.items() if not token.get("hidden")}
             return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid}
 
@@ -161,7 +198,7 @@ class CampaignStore:
         with self._environment.begin(write=image is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
             key = b"map:" + campaign.bytes
-            if role is None or (image is not None and role != b"gm"):
+            if role is None or (image is not None and role not in (b"gm", b"assistant")):
                 raise PermissionError
             if image is not None:
                 if not (image.startswith(b"RIFF") and image[8:12] == b"WEBP"):
@@ -172,3 +209,18 @@ class CampaignStore:
                 tx.put(grid_key, json.dumps(grid).encode())
                 tx.put(key, image)
             return tx.get(key)
+
+if __name__ == "__main__":
+    import argparse
+    from os import environ
+
+    parser = argparse.ArgumentParser(description="Manage Salt Dice community moderators")
+    parser.add_argument("action", choices=("grant", "revoke"))
+    parser.add_argument("account", type=UUID)
+    parser.add_argument("--data-dir", type=Path, default=environ.get("DND_HUB_DATA_DIR", "data"))
+    args = parser.parse_args()
+    store = CampaignStore(args.data_dir)
+    try:
+        store.set_moderator(args.account, args.action == "grant")
+    finally:
+        store.close()

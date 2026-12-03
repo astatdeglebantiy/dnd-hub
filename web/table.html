@@ -16,7 +16,7 @@
 <p>Выбери фишку, затем клетку для хода.</p>
 <label for="zoom">Масштаб карты</label><input id="zoom" type="range" min="24" max="76" value="44">
 <p>Твой ID для назначения фишек <code id="account"></code></p>
-<section $gm><h2>Мастерская</h2>
+<section id="workshop" $gm><h2>Мастерская</h2>
 <label for="map">Изображение карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp">
 <form id="grid"><label for="columns">Столбцы</label><input id="columns" required type="number" min="1" max="64">
 <label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><button>Применить сетку</button></form>
@@ -25,6 +25,13 @@
 <button>Выбрать клетку для размещения</button></form>
 <button id="hide">Скрыть или открыть выбранную фишку</button>
 <button id="remove">Убрать выбранную фишку</button>
+<div id="master-tools" $master>
+<form id="assistant-role">
+<label for="assistant-id">ID участника для смены роли</label><input id="assistant-id" required>
+<button value="grant">Назначить помощником</button>
+<button value="revoke">Вернуть роль игрока</button>
+</form>
 <button id="invite">Пригласить игрока</button><output id="code"></output>
+</div>
 </section></aside>
 </div></main></body></html>

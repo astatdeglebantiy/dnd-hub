@@ -204,9 +204,12 @@ async def account_page(request: Request) -> Response:
     session = current_session(request)
     if not session:
         return Redirect("/login", status_code=303, headers=HEADERS)
-    campaigns = request.app.state.campaigns.memberships(UUID(session["account_id"]))
+    account_id = UUID(session["account_id"])
+    store = request.app.state.campaigns
+    campaigns = store.memberships(account_id)
     links = "".join(f'<li><a href="/tables/{c.id}">{escape(c.name)}</a></li>' for c in campaigns)
-    return render("account", provider=LABELS[session["provider"]], campaigns=links)
+    return render("account", provider=LABELS[session["provider"]], campaigns=links, account_id=str(account_id),
+                  community_role="Модератор" if store.is_moderator(account_id) else "Игрок")
 
 
 @post("/auth/logout", status_code=303, include_in_schema=False)

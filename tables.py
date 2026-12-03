@@ -54,7 +54,8 @@ async def table(request: Request, campaign: FromPath[UUID]) -> Response:
         board = store.board(campaign, identity(request))
     except PermissionError:
         raise HTTPException(status_code=404)
-    return render("table", title=escape(store.get(campaign).name), gm="" if board["role"] == "gm" else "hidden")
+    return render("table", title=escape(store.get(campaign).name), gm="" if board["role"] in ("gm", "assistant") else "hidden",
+                  master="" if board["role"] == "gm" else "hidden")
 
 
 @post("/tables/{campaign:uuid}/invite")
@@ -135,4 +136,21 @@ async def map_image(request: Request, campaign: FromPath[UUID]) -> Response:
     })
 
 
-tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map])
+@post("/tables/{campaign:uuid}/assistant", request_max_body_size=4096)
+async def assistant_role(request: Request, campaign: FromPath[UUID], data: dict) -> Response:
+    require_origin(request)
+    master = identity(request)
+    try:
+        member = UUID(data.get("account", ""))
+        enabled = data.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError("Укажи действие с ролью.")
+        request.app.state.campaigns.set_assistant(campaign, master, member, enabled)
+    except PermissionError:
+        raise HTTPException(status_code=403)
+    except (ValueError, AttributeError, TypeError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return Response({"saved": True}, headers=HEADERS)
+
+
+tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map, assistant_role])
