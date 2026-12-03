@@ -1,0 +1,18 @@
+[Unit]
+Description=D&D Hub
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/opt/dnd-hub
+StateDirectory=dnd-hub
+StateDirectoryMode=0700
+Environment=DND_HUB_DATA_DIR=/var/lib/dnd-hub
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/dnd-hub/.venv/bin/granian --interface asgi --host 127.0.0.1 --port 8010 app:app
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
