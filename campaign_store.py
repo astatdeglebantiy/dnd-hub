@@ -298,7 +298,7 @@ class CampaignStore:
                     tokens[token_id] = {
                         "name": name.strip(), "owner": str(owner), "hidden": action.get("hidden") is True,
                         "size": size, "sticker": action.get("sticker") is True,
-                        "color": self.color(action.get("color", "#9a6947")),
+                        "color": self.color(action.get("color", "#7592ad")),
                     }
                 elif kind == "move":
                     token_id = action.get("id")

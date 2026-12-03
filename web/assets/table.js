@@ -375,7 +375,7 @@ function draw(snapshot) {
     marker.style.top = `${position.y * 44}px`;
     marker.classList.toggle("locked", Boolean(token.locked));
     marker.style.setProperty("--piece", `${size * 44}px`);
-    marker.style.setProperty("--piece-color", token.color || "#9a6947");
+    marker.style.setProperty("--piece-color", token.color || "#7592ad");
     marker.setAttribute("aria-label", token.name);
     marker.title = token.name;
     if (token.image) {
@@ -587,8 +587,6 @@ const noteWindows = new Map();
 function paintWorkspace() {
   byId("workspace-zoom").textContent = Math.round(workspaceCamera.scale * 100) + "%";
   workspace.style.transform = `translate(${workspaceCamera.x}px,${workspaceCamera.y}px) scale(${workspaceCamera.scale})`;
-  workspaceScroll.style.backgroundSize = `${Math.max(5, 20 * workspaceCamera.scale)}px ${Math.max(5, 20 * workspaceCamera.scale)}px`;
-  workspaceScroll.style.backgroundPosition = `${workspaceCamera.x}px ${workspaceCamera.y}px`;
 }
 
 let queuedLayout = "";
