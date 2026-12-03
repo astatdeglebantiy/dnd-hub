@@ -24,9 +24,11 @@
     </button>
   </nav>
   <div class="table-indicators" aria-label="Состояние стола">
-    <button id="workspace-save" class="table-indicator" type="button" data-state="waiting" title="Сохранить рабочее пространство сейчас">
+    <span id="map-sync" class="table-indicator" role="status" tabindex="0" data-state="waiting" aria-label="Подключаюсь к столу" title="Подключаюсь к столу">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 13-6l3 3m0-5v5h-5m5 5a8 8 0 0 1-13 6l-3-3m0 5v-5h5"/></svg>
+    </span>
+    <button id="workspace-save" class="table-indicator" type="button" data-state="waiting" aria-label="Сохранить рабочее пространство сейчас" title="Сохранить рабочее пространство сейчас">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H3V3zM7 3v6h10V3M7 21v-7h10v7"/></svg>
-      <span class="save-label">Сохранить</span><i class="save-dot" aria-hidden="true"></i>
     </button>
   </div>
 </header>

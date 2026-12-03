@@ -238,12 +238,10 @@ window.addEventListener("pointercancel", finishGesture);
 
 let mapChanges = 0;
 function syncStatus() {
-  const indicator = byId("workspace-save");
-  const connection = !ready ? "Связь со столом прервана или устанавливается"
+  const indicator = byId("map-sync");
+  const label = !ready ? "Связь со столом прервана или устанавливается"
     : mapChanges ? "Сервер синхронизирует действия на карте" : "Стол подключён";
-  indicator.dataset.state = saveState === "error" ? "error"
-    : mapChanges || saveState === "busy" ? "busy" : !ready || saveState === "waiting" ? "waiting" : "ok";
-  const label = connection + ". " + saveLabel + ". Нажми, чтобы сохранить сейчас";
+  indicator.dataset.state = !ready ? "waiting" : mapChanges ? "busy" : "ok";
   indicator.title = label;
   indicator.setAttribute("aria-label", label);
 }
@@ -599,13 +597,11 @@ let savingLayout = false;
 let saveTimer;
 let workspaceHydrating = true;
 
-let saveState = "waiting";
-let saveLabel = "Проверяю сохранение";
-
 function layoutStatus(state, label) {
-  saveState = state;
-  saveLabel = label;
-  syncStatus();
+  const button = byId("workspace-save");
+  button.dataset.state = state;
+  button.title = label + ". Нажми, чтобы сохранить сейчас";
+  button.setAttribute("aria-label", button.title);
 }
 
 async function flushWorkspace(keepalive = false) {
