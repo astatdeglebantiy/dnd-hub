@@ -1,3 +1,20 @@
+@font-face {
+  font-family: UnifrakturMaguntia;
+  src: url("/assets/fonts/unifrakturmaguntia.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/assets/fonts/cormorant-garamond-cyrillic.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
 :root {
   color-scheme: dark;
   --night: #0b0c11;
@@ -6,6 +23,7 @@
   --light: #e9e0d2;
   --muted: #ada7a2;
   --ember: #e6ab56;
+  --brass: #927246;
   font-family: system-ui, sans-serif;
   background: var(--night);
   color: var(--light);
@@ -99,19 +117,38 @@ body {
   letter-spacing: 0.16em;
 }
 
-h1 {
+.wordmark {
   margin: 0;
-  font: 900 clamp(3.2rem, 8.5vw, 8rem) / 0.85 ui-monospace, "DejaVu Sans Mono", monospace;
-  letter-spacing: -0.078em;
-  text-shadow: 3px 3px #604126;
+  font: 400 clamp(3.9rem, 9.5vw, 8.8rem) / 0.86 UnifrakturMaguntia, Georgia, serif;
+  text-shadow: 2px 3px #54341f;
 }
 
-h1 span {
+.book-rule {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  max-width: 22rem;
+  margin: 1.1rem 0;
   color: var(--ember);
 }
 
+.book-rule::before,
+.book-rule::after {
+  content: "";
+  flex: 1;
+  border-top: 3px double var(--brass);
+}
+
+.book-rule span {
+  font: 1.5rem / 1 Georgia, serif;
+}
+
+.book-rule--closing span {
+  transform: rotate(180deg);
+}
+
 .camp__lead {
-  margin: 1.6rem 0 2.2rem;
+  margin: 1.35rem 0 1.1rem;
   font-size: clamp(1rem, 1.4vw, 1.15rem);
   line-height: 1.55;
 }
@@ -120,13 +157,12 @@ h1 span {
   max-width: 22rem;
   padding: 1rem 1.15rem;
   border: 1px solid var(--line);
-  border-left: 2px solid var(--ember);
   background: var(--panel);
 }
 
 .access h2 {
   margin: 0 0 0.4rem;
-  font-size: 0.95rem;
+  font: 700 1.36rem / 1.15 "Cormorant Garamond", Georgia, serif;
 }
 
 .access p {
@@ -157,11 +193,11 @@ h1 span {
     padding: 0.5rem clamp(1.25rem, 6vw, 3rem) 2rem;
   }
 
-  h1 {
-    font-size: clamp(3.25rem, 13vw, 6rem);
+  .wordmark {
+    font-size: clamp(3.2rem, 13vw, 6rem);
   }
 
-  h1 br {
+  .wordmark br {
     display: none;
   }
 }
@@ -171,19 +207,17 @@ h1 span {
   margin: 2rem auto;
   padding: clamp(1.25rem, 6vw, 3rem);
   border: 1px solid var(--line);
-  border-top: 2px solid var(--ember);
   background: var(--panel);
 }
 
 .auth-panel h1 {
-  margin: 1.4rem 0;
-  font-size: clamp(2.1rem, 9vw, 3.5rem);
-  letter-spacing: -0.055em;
+  margin: 0.9rem 0 1.4rem;
+  font: 700 clamp(2.5rem, 9vw, 4rem) / 0.95 "Cormorant Garamond", Georgia, serif;
 }
 
 .auth-back {
   color: var(--ember);
-  font: 700 0.85rem ui-monospace, monospace;
+  font: 400 1.65rem / 1.2 UnifrakturMaguntia, Georgia, serif;
 }
 
 .auth-panel form {
@@ -238,4 +272,12 @@ h1 span {
 .auth-status {
   padding-left: 0.8rem;
   border-left: 2px solid var(--ember);
+}
+
+.auth-panel .book-rule {
+  max-width: none;
+}
+
+.auth-panel .book-rule--closing {
+  margin-bottom: 0;
 }
