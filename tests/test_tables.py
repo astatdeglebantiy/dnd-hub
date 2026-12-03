@@ -162,3 +162,35 @@ class TableTest(TestCase):
                     fallback = ws.receive_json()
                     self.assertEqual(fallback["scene"], "main")
                     self.assertNotIn(team, fallback["scenes"])
+
+    def test_fog_redacts_map_pixels_and_token_media(self):
+        from io import BytesIO
+        from PIL import Image
+
+        original = BytesIO()
+        Image.new("RGB", (24, 16), "red").save(original, format="PNG")
+        master, player = uuid4(), uuid4()
+        with TemporaryDirectory() as directory:
+            store = CampaignStore(Path(directory))
+            try:
+                campaign = store.create("Fog", master).id
+                store.join(player, store.invite(campaign, master))
+                board = store.board(campaign, master, {"kind":"place", "x":0, "y":0, "name":"Token"})
+                token = next(iter(board["tokens"]))
+                store.map_image(campaign, master, original.getvalue())
+                store.map_image(campaign, master, original.getvalue(), token=token)
+                hide = {"kind":"fog", "mode":"hide", "x":0, "y":0}
+                with self.assertRaises(PermissionError):
+                    store.board(campaign, player, hide)
+                store.board(campaign, master, hide)
+                self.assertNotIn(token, store.board(campaign, player)["tokens"])
+                with self.assertRaises(PermissionError):
+                    store.map_image(campaign, player, token=token)
+                self.assertEqual(store.map_image(campaign, master), original.getvalue())
+                with Image.open(BytesIO(store.map_image(campaign, player))) as image:
+                    self.assertEqual(image.getpixel((0, 0)), (22, 20, 26, 255))
+                    self.assertEqual(image.getpixel((1, 0)), (255, 0, 0, 255))
+                store.board(campaign, master, {**hide, "mode":"reveal"})
+                self.assertEqual(store.map_image(campaign, player), original.getvalue())
+            finally:
+                store.close()

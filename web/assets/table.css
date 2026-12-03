@@ -73,3 +73,10 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
 }
 .map-controls button[aria-pressed=true] { border-color:var(--ember); color:var(--ember); }
 @media (max-width: 550px) { .map-controls, .table-header { font-size:.9rem; } }
+.map-controls button { display:grid; place-items:center; min-width:2.15rem; min-height:2.15rem; }
+.map-controls svg { width:1.15rem; height:1.15rem; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.map-viewport[data-tool=fog] { cursor:crosshair; }
+.fog-cell {
+  position:absolute; width:44px; height:44px; pointer-events:none;
+  background:repeating-linear-gradient(135deg,#16141aba 0 5px,#3d3544bb 5px 10px);
+}

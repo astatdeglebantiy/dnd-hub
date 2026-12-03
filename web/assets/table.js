@@ -14,6 +14,32 @@ const ink = document.createElementNS(namespace, "svg");
 ink.classList.add("ink");
 let liveMark;
 let tool = "select-tool";
+let snap = true;
+byId("snap").onclick = () => {
+  snap = !snap;
+  byId("snap").setAttribute("aria-pressed", String(snap));
+};
+
+document.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+      event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  const undo = (event.ctrlKey || event.metaKey) && event.code === "KeyZ";
+  if (!undo && (event.ctrlKey || event.metaKey)) return;
+  const keys = {KeyV:"select-tool", KeyH:"pan", KeyR:"ruler", KeyP:"pencil",
+    KeyG:"snap", KeyF:"fit", Equal:"zoom-in", Minus:"zoom-out",
+    NumpadAdd:"zoom-in", NumpadSubtract:"zoom-out"};
+  const action = undo ? "undo" : keys[event.code];
+  if (action) {
+    event.preventDefault();
+    if (!event.repeat || action.startsWith("zoom-")) byId(action).click();
+  }
+});
+
+function rulerPoint(point) {
+  if (!snap) return point;
+  const divisions = state.grid.divisions || 1;
+  return {x: Math.round(point.x * divisions) / divisions, y: Math.round(point.y * divisions) / divisions};
+}
 
 function sceneQuery(token) {
   const query = new URLSearchParams();
@@ -80,7 +106,7 @@ function canMove(token) {
 
 byId("fit").onclick = fitMap;
 for (const id of ["select-tool", "pan", "ruler", "pencil"]) {
-  byId(id).onclick = () => { tool = id; pending = null; updateTools(); };
+  byId(id).onclick = () => { tool = id; pending = null; byId("fog-mode").value = ""; updateTools(); };
 }
 for (const [id, ratio] of [["zoom-in", 1.2], ["zoom-out", 1 / 1.2]]) {
   byId(id).onclick = () => zoomAt(camera.scale * ratio, viewport.clientWidth / 2, viewport.clientHeight / 2);
@@ -98,6 +124,20 @@ byId("scene-form").onsubmit = async event => {
     changeScene((await post("scene", action)).scene);
   } catch (error) { statusLine.textContent = error.message; }
 };
+byId("fog-mode").onchange = async event => {
+  const mode = event.target.value;
+  if (!state?.scene) return;
+  if (mode === "hide" || mode === "reveal") {
+    pending = null;
+    tool = "fog";
+    updateTools();
+    byId("table-panel").classList.remove("open");
+    byId("panel-toggle").setAttribute("aria-expanded", "false");
+    return;
+  }
+  if (mode) await saveToken({kind:"fog", mode});
+  event.target.value = "";
+};
 byId("undo").onclick = () => { if (ready && state?.scene) saveToken({kind: "undo"}); };
 viewport.addEventListener("wheel", event => {
   if (event.target.closest(".map-controls")) return;
@@ -109,12 +149,13 @@ viewport.addEventListener("wheel", event => {
 
 viewport.addEventListener("pointerdown", event => {
   if (!ready || !state?.scene || gesture || event.target.closest(".map-controls") || ![0, 1].includes(event.button)) return;
+  if (tool === "fog" && event.button === 0) return;
   const token = event.target.closest("[data-token]");
   const id = token?.dataset.token;
   if (event.button === 0 && ["pencil", "ruler"].includes(tool)) {
     const start = mapCell(event.clientX, event.clientY);
     if (!start) return;
-    gesture = {pointer: event.pointerId, tool, points: [start], color: byId("color").value};
+    gesture = {pointer: event.pointerId, tool, points: [tool === "ruler" ? rulerPoint(start) : start], color: byId("color").value};
     viewport.setPointerCapture(event.pointerId);
     event.preventDefault();
     return;
@@ -133,8 +174,9 @@ viewport.addEventListener("pointermove", event => {
     if (!point) return;
     const points = gesture.points;
     if (gesture.tool === "ruler") {
-      points[1] = point;
-      statusLine.textContent = `${Math.hypot(point.x - points[0].x, point.y - points[0].y).toFixed(2)} кл.`;
+      points[1] = rulerPoint(point);
+      const end = points[1];
+      statusLine.textContent = `${Math.hypot(end.x - points[0].x, end.y - points[0].y).toFixed(2)} кл.`;
     } else if (points.length < 256) {
       points.push(point);
     } else {
@@ -185,7 +227,7 @@ function finishGesture(event) {
     x: Math.max(0, Math.min(state.grid.columns - 0.0001, finished.origin.x + (event.clientX - finished.x) / (44 * camera.scale))),
     y: Math.max(0, Math.min(state.grid.rows - 0.0001, finished.origin.y + (event.clientY - finished.y) / (44 * camera.scale))),
   };
-  saveToken({kind: "move", id: finished.id, snap: byId("snap").checked}, cell);
+  saveToken({kind: "move", id: finished.id, snap: snap}, cell);
 }
 window.addEventListener("pointerup", finishGesture);
 window.addEventListener("pointercancel", finishGesture);
@@ -227,8 +269,8 @@ function draw(snapshot) {
     byId("divisions").value = grid.divisions || 1;
   }
   if (grid) board.style.setProperty("--subcell", `${44 / (grid.divisions || 1)}px`);
-  if (sceneChanged || grid?.image !== state?.grid?.image) {
-    board.style.backgroundImage = grid?.image ? `url("${path}/map?scene=${snapshot.scene}&v=${grid.image}")` : "";
+  if (sceneChanged || grid?.image !== state?.grid?.image || grid?.fogVersion !== state?.grid?.fogVersion) {
+    board.style.backgroundImage = grid?.image ? `url("${path}/map?scene=${snapshot.scene}&v=${grid.image}-${grid.fogVersion || ""}")` : "";
   }
   if (!state || state.role !== snapshot.role) {
     const roles = {gm: "мастер", assistant: "помощник мастера", player: "игрок"};
@@ -244,6 +286,14 @@ function draw(snapshot) {
     choices.replaceChildren(new Option("Выбрать фишку", ""));
     statusLine.textContent = "Нет доступных сцен.";
     return;
+  }
+  board.querySelectorAll(".fog-cell").forEach(cell => cell.remove());
+  for (const [x, y] of snapshot.fog || []) {
+    const cell = document.createElement("span");
+    cell.className = "fog-cell";
+    cell.style.left = `${x * 44}px`;
+    cell.style.top = `${y * 44}px`;
+    board.append(cell);
   }
   const selected = !sceneChanged ? choices.value : "";
   choices.replaceChildren(new Option("Выбрать фишку", ""));
@@ -304,7 +354,8 @@ async function saveToken(action, cell) {
     const snapshot = await post("tokens", {...action, ...cell});
     pending = null;
     draw(snapshot);
-    statusLine.textContent = action.kind === "draw" || action.kind === "undo" ? "Рисунок обновлён." : "Позиция сохранена.";
+    const messages = {draw:"Рисунок обновлён.", undo:"Рисунок обновлён.", fog:"Туман обновлён."};
+    statusLine.textContent = messages[action.kind] || "Позиция сохранена.";
   } catch (error) {
     statusLine.textContent = error.message;
   }
@@ -322,7 +373,13 @@ function buildGrid(columns, rows) {
   board.append(ink);
 }
 board.addEventListener("click", event => {
-  if (!ready || !state?.scene || tool !== "select-tool") return;
+  if (!ready || !state?.scene) return;
+  if (tool === "fog") {
+    const cell = mapCell(event.clientX, event.clientY);
+    if (cell) saveToken({kind:"fog", mode:byId("fog-mode").value, x:Math.floor(cell.x), y:Math.floor(cell.y)});
+    return;
+  }
+  if (tool !== "select-tool") return;
   const marker = event.target.closest("[data-token]");
   if (!pending && marker) {
     if (canMove(state.tokens[marker.dataset.token])) {
@@ -340,7 +397,7 @@ board.addEventListener("click", event => {
     position = {x: index % columns, y: Math.floor(index / columns)};
   }
   if (position) saveToken({
-    ...(pending || {kind: "move", id: choices.value}), snap: byId("snap").checked,
+    ...(pending || {kind: "move", id: choices.value}), snap: snap,
   }, position);
 });
 choices.onchange = () => { pending = null; if (state) draw(state); };

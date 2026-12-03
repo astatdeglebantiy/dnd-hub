@@ -1,4 +1,6 @@
 import json
+from io import BytesIO
+from math import ceil, floor
 import re
 import secrets
 import time
@@ -8,6 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import lmdb
+from PIL import Image
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,38 @@ class CampaignStore:
             return value
         raise ValueError("Выбери цвет.")
 
+    @staticmethod
+    def fog_cells(tx, scope):
+        return {tuple(cell) for cell in json.loads(tx.get(b"fog:" + scope) or b"[]")}
+
+    @staticmethod
+    def crosses_fog(fog, x, y, right, bottom):
+        return any((column, row) in fog for column in range(floor(x), max(floor(x) + 1, ceil(right)))
+                   for row in range(floor(y), max(floor(y) + 1, ceil(bottom))))
+
+    def token_in_fog(self, fog, token):
+        x, y = token["x"], token["y"]
+        size = token.get("size", 1)
+        return self.crosses_fog(fog, x, y, x + size, y + size)
+
+    @staticmethod
+    def masked_image(raw, fog, columns, rows):
+        # Render only the visible cells. Never return the original to a player under fog.
+        with Image.open(BytesIO(raw)) as source:
+            source.thumbnail((2048, 2048))
+            source = source.convert("RGBA")
+        result = Image.new("RGBA", source.size, "#16141a")
+        for y in range(rows):
+            for x in range(columns):
+                if (x, y) in fog:
+                    continue
+                box = (x * source.width // columns, y * source.height // rows,
+                       (x + 1) * source.width // columns, (y + 1) * source.height // rows)
+                result.paste(source.crop(box), box[:2])
+        output = BytesIO()
+        result.save(output, format="PNG")
+        return output.getvalue()
+
     def board(self, campaign: UUID, account: UUID, action: dict | None = None, scene: str | None = None) -> dict:
         with self._environment.begin(write=action is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -199,6 +234,7 @@ class CampaignStore:
             tokens = json.loads(tx.get(key) or b"{}")
             settings_key = b"grid:" + scope
             grid = json.loads(tx.get(settings_key) or b'{"columns":24,"rows":16,"image":""}')
+            fog = self.fog_cells(tx, scope)
             ink_key = b"ink:" + scope
             strokes = json.loads(tx.get(ink_key) or b"{}")
             if action is not None:
@@ -227,8 +263,30 @@ class CampaignStore:
                     token_id = action.get("id")
                     if token_id not in tokens:
                         raise ValueError("Фишка отсутствует.")
-                    if role not in (b"gm", b"assistant") and (tokens[token_id]["owner"] != str(account) or tokens[token_id].get("hidden")):
+                    if role == b"player" and (tokens[token_id]["owner"] != str(account)
+                                               or tokens[token_id].get("hidden")
+                                               or self.token_in_fog(fog, tokens[token_id])):
                         raise PermissionError
+                elif kind == "fog":
+                    if role not in (b"gm", b"assistant"):
+                        raise PermissionError
+                    mode = action.get("mode")
+                    if mode == "all":
+                        fog = {(x, y) for x in range(grid["columns"]) for y in range(grid["rows"])}
+                    elif mode == "clear":
+                        fog.clear()
+                    elif mode in ("hide", "reveal"):
+                        x, y = action.get("x"), action.get("y")
+                        if not (type(x) is int and type(y) is int and
+                                0 <= x < grid["columns"] and 0 <= y < grid["rows"]):
+                            raise ValueError("Выбери клетку внутри карты.")
+                        if mode == "hide":
+                            fog.add((x, y))
+                        else:
+                            fog.discard((x, y))
+                    else:
+                        raise ValueError("Выбери режим тумана.")
+                    tx.put(b"fog:" + scope, json.dumps(sorted(fog)).encode())
                 elif kind == "draw":
                     points = action.get("points")
                     if not isinstance(points, list) or not 2 <= len(points) <= 256 or len(strokes) >= 300:
@@ -258,6 +316,8 @@ class CampaignStore:
                         if divisions not in (1, 2, 3, 4, 8) or type(divisions) is not int:
                             raise ValueError("Выбери деление клетки.")
                         grid["divisions"] = divisions
+                        fog = {(x, y) for x, y in fog if x < grid["columns"] and y < grid["rows"]}
+                        tx.put(b"fog:" + scope, json.dumps(sorted(fog)).encode())
                         tx.put(settings_key, json.dumps(grid).encode())
                     else:
                         token_id = action.get("id")
@@ -276,9 +336,20 @@ class CampaignStore:
                     )
                 if kind in ("place", "move", "hide", "remove"):
                     tx.put(key, json.dumps(tokens, ensure_ascii=False).encode())
-            if role not in (b"gm", b"assistant"):
-                tokens = {key: token for key, token in tokens.items() if not token.get("hidden")}
-            return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid, "scenes": visible, "scene": scene, "strokes": strokes}
+            if fog:
+                mask = [grid["columns"], grid["rows"], sorted(fog)]
+                grid["fogVersion"] = sha256(json.dumps(mask).encode()).hexdigest()
+            if role == b"player":
+                tokens = {key: token for key, token in tokens.items()
+                          if not token.get("hidden") and not self.token_in_fog(fog, token)}
+                if fog:
+                    strokes = {key: stroke for key, stroke in strokes.items()
+                               if not self.crosses_fog(fog,
+                                   min(p[0] for p in stroke["points"]), min(p[1] for p in stroke["points"]),
+                                   max(p[0] for p in stroke["points"]) + 0.001,
+                                   max(p[1] for p in stroke["points"]) + 0.001)}
+            return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid,
+                    "scenes": visible, "scene": scene, "strokes": strokes, "fog": sorted(fog)}
 
     def map_image(self, campaign, account, image=None, scene=None, token=None):
         with self._environment.begin(write=image is not None) as tx:
@@ -287,6 +358,7 @@ class CampaignStore:
                 raise PermissionError
             scope = self.scene_scope(tx, campaign, role, scene or "main")
             grid_key = b"grid:" + scope
+            fog = self.fog_cells(tx, scope) if role == b"player" else set()
             if token is None:
                 key = b"map:" + scope
             else:
@@ -294,7 +366,7 @@ class CampaignStore:
                 key = b"sprite:" + scope + UUID(token).bytes
                 board_key = b"board:" + scope
                 tokens = json.loads(tx.get(board_key) or b"{}")
-                if token not in tokens or (tokens[token].get("hidden") and role == b"player"):
+                if token not in tokens or (role == b"player" and (tokens[token].get("hidden") or self.token_in_fog(fog, tokens[token]))):
                     raise PermissionError
             if image is not None:
                 if not (image[:6] in (b"GIF87a", b"GIF89a") or
@@ -311,7 +383,14 @@ class CampaignStore:
                     tokens[token]["image"] = digest
                     tx.put(board_key, json.dumps(tokens).encode())
                 tx.put(key, image)
-            return tx.get(key)
+            raw = tx.get(key)
+            if token is None and fog and raw is not None:
+                grid = json.loads(tx.get(grid_key))
+                try:
+                    return self.masked_image(raw, fog, grid["columns"], grid["rows"])
+                except (OSError, ValueError, Image.DecompressionBombError) as error:
+                    raise ValueError("Не удалось открыть карту под туманом.") from error
+            return raw
 
 
 if __name__ == "__main__":

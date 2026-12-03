@@ -2,3 +2,4 @@ litestar
 granian
 lmdb
 httpx
+pillow
