@@ -5,6 +5,7 @@ from pathlib import Path
 
 from litestar import Litestar, get
 
+from accounts import AccountStore
 from campaign_store import CampaignStore
 
 
@@ -22,7 +23,12 @@ def create_app(data_dir: Path | None = None) -> Litestar:
         store = CampaignStore(data_dir)
         app.state.campaigns = store
         try:
-            yield
+            accounts = AccountStore(data_dir)
+            app.state.accounts = accounts
+            try:
+                yield
+            finally:
+                accounts.close()
         finally:
             store.close()
 
