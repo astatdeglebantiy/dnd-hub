@@ -99,3 +99,66 @@ class TableTest(TestCase):
                 self.assertEqual(store.board(first, member)["role"], "player")
             finally:
                 store.close()
+
+    def test_scenes_isolate_grid_ink_and_animated_assets(self):
+        from base64 import b64decode
+
+        image = b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+        master, player, assistant = uuid4(), uuid4(), uuid4()
+        with TemporaryDirectory() as directory:
+            state = Path(directory)
+            store = CampaignStore(state)
+            try:
+                campaign = store.create("Кампания", master).id
+                for member in (player, assistant):
+                    store.join(member, store.invite(campaign, master))
+                store.set_moderator(assistant, True)
+                store.set_assistant(campaign, master, assistant, True)
+                team = store.update_scene(campaign, master, {"name": "Лес", "access": "team"})
+                secret = store.update_scene(campaign, master, {"name": "Подвал", "access": "master"})
+                self.assertEqual(set(store.board(campaign, player)["scenes"]), {"main"})
+                self.assertEqual(set(store.board(campaign, assistant)["scenes"]), {"main", team})
+                with self.assertRaises(PermissionError):
+                    store.board(campaign, assistant, scene=secret)
+                store.board(campaign, assistant, {"kind": "grid", "columns": 8, "rows": 8, "divisions": 4}, team)
+                place = {"kind": "place", "name": "Огонь", "x": 1.37, "y": 2.68, "snap": True,
+                         "size": 0.5, "sticker": True, "color": "#aaccbb"}
+                board = store.board(campaign, assistant, place, team)
+                token, piece = next(iter(board["tokens"].items()))
+                self.assertEqual((piece["x"], piece["y"], piece["size"]), (1.25, 2.75, 0.5))
+                store.board(campaign, assistant, {"kind": "move", "id": token, "x": 1.37, "y": 2.68}, team)
+                draw = {"kind": "draw", "points": [[0.5, 1], [2, 3]], "color": "#abc123"}
+                store.board(campaign, assistant, draw, team)
+                store.board(campaign, assistant, draw, team)
+                store.board(campaign, assistant, {"kind": "undo"}, team)
+                store.map_image(campaign, assistant, image, team)
+                store.map_image(campaign, assistant, image, team, token)
+                with self.assertRaises(PermissionError):
+                    store.map_image(campaign, player, scene=team, token=token)
+                self.assertFalse(store.board(campaign, master)["tokens"])
+                store.update_scene(campaign, master, {"id": team, "name": "Лес", "access": "all"})
+                self.assertEqual(store.map_image(campaign, player, scene=team, token=token), image)
+                store.board(campaign, master, {"kind": "hide", "id": token}, team)
+                with self.assertRaises(PermissionError):
+                    store.map_image(campaign, player, scene=team, token=token)
+            finally:
+                store.close()
+            with TestClient(create_app(state)) as client:
+                app_state = client.app.state
+                session = app_state.auth.create("session", {"account_id": str(player), "provider": "email"}, 30)
+                client.cookies.set(SESSION_COOKIE, session)
+                url = f"/tables/{campaign}"
+                response = client.get(f"{url}/map?scene={team}")
+                self.assertEqual((response.status_code, response.headers["content-type"], response.content),
+                                 (200, "image/gif", image))
+                self.assertEqual(client.get(f"{url}/map?scene={secret}").status_code, 404)
+                with client.websocket_connect(f"{url}/live?scene={team}", headers={"origin": app_state.auth_origin}) as ws:
+                    board = ws.receive_json()
+                    self.assertEqual(board["scene"], team)
+                    self.assertEqual(len(board["strokes"]), 1)
+                    self.assertFalse(board["tokens"])
+                    app_state.campaigns.update_scene(campaign, master, {"id": team, "name": "Лес", "access": "team"})
+                    ws.send_text("sync")
+                    fallback = ws.receive_json()
+                    self.assertEqual(fallback["scene"], "main")
+                    self.assertNotIn(team, fallback["scenes"])

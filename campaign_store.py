@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 import time
 from hashlib import sha256
@@ -130,15 +131,76 @@ class CampaignStore:
                 raise ValueError("Помощником можно назначить только модератора.")
             tx.put(key, b"assistant" if enabled else b"player")
 
-    def board(self, campaign: UUID, account: UUID, action: dict | None = None) -> dict:
+    def scene_index(self, tx, campaign, role):
+        key = b"scenes:" + campaign.bytes
+        scenes = json.loads(tx.get(key) or '{"main":{"name":"Основная сцена","access":"all"}}')
+        allowed = {"gm": {"all", "team", "master"}, "assistant": {"all", "team"}, "player": {"all"}}
+        return key, scenes, allowed[role.decode()]
+
+    def scene_scope(self, tx, campaign, role, scene):
+        _, scenes, allowed = self.scene_index(tx, campaign, role)
+        if scene not in scenes or scenes[scene]["access"] not in allowed:
+            raise PermissionError
+        return campaign.bytes if scene == "main" else campaign.bytes + UUID(scene).bytes
+
+    def update_scene(self, campaign, account, action):
+        with self._environment.begin(write=True) as tx:
+            role = tx.get(self.member_key(account, campaign))
+            if role != b"gm":
+                raise PermissionError
+            key, scenes, _ = self.scene_index(tx, campaign, role)
+            name, access = action.get("name"), action.get("access")
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+                raise ValueError("Укажи название сцены длиной до 80 символов.")
+            if access not in ("all", "team", "master"):
+                raise ValueError("Выбери доступ к сцене.")
+            scene = action.get("id")
+            if scene is None and len(scenes) < 32:
+                scene = str(uuid4())
+            elif scene not in scenes:
+                raise ValueError("Сцена не найдена или достигнут предел в 32 сцены.")
+            scenes[scene] = {"name": name.strip(), "access": access}
+            tx.put(key, json.dumps(scenes, ensure_ascii=False).encode())
+            return scene
+
+    @staticmethod
+    def position(x, y, grid, snap=False):
+        values = []
+        for coordinate, bound in ((x, grid["columns"]), (y, grid["rows"])):
+            if type(coordinate) not in (int, float) or not 0 <= coordinate < bound:
+                raise ValueError("Выбери точку внутри карты.")
+            divisions = grid.get("divisions", 1)
+            if snap:
+                coordinate = min(round(coordinate * divisions), bound * divisions - 1) / divisions
+            values.append(round(min(coordinate, bound - 0.0001), 4))
+        return values
+
+    @staticmethod
+    def color(value):
+        if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            return value
+        raise ValueError("Выбери цвет.")
+
+    def board(self, campaign: UUID, account: UUID, action: dict | None = None, scene: str | None = None) -> dict:
         with self._environment.begin(write=action is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
             if role is None:
                 raise PermissionError
-            key = b"board:" + campaign.bytes
+            _, scenes, allowed = self.scene_index(tx, campaign, role)
+            visible = {id: item for id, item in scenes.items() if item["access"] in allowed}
+            if scene is None:
+                scene = next(iter(visible), None)
+            if scene is None:
+                if action is not None:
+                    raise PermissionError
+                return {"role": role.decode(), "account": str(account), "scenes": {}, "scene": None}
+            scope = self.scene_scope(tx, campaign, role, scene)
+            key = b"board:" + scope
             tokens = json.loads(tx.get(key) or b"{}")
-            settings_key = b"grid:" + campaign.bytes
+            settings_key = b"grid:" + scope
             grid = json.loads(tx.get(settings_key) or b'{"columns":24,"rows":16,"image":""}')
+            ink_key = b"ink:" + scope
+            strokes = json.loads(tx.get(ink_key) or b"{}")
             if action is not None:
                 kind = action.get("kind")
                 if kind == "place":
@@ -153,13 +215,34 @@ class CampaignStore:
                     if len(tokens) >= 200:
                         raise ValueError("На столе уже 200 фишек.")
                     token_id = str(uuid4())
-                    tokens[token_id] = {"name": name.strip(), "owner": str(owner), "hidden": action.get("hidden") is True}
+                    size = action.get("size", 1)
+                    if type(size) not in (int, float) or not 0.125 <= size <= 8:
+                        raise ValueError("Размер от 1/8 до 8 клеток.")
+                    tokens[token_id] = {
+                        "name": name.strip(), "owner": str(owner), "hidden": action.get("hidden") is True,
+                        "size": size, "sticker": action.get("sticker") is True,
+                        "color": self.color(action.get("color", "#9a6947")),
+                    }
                 elif kind == "move":
                     token_id = action.get("id")
                     if token_id not in tokens:
                         raise ValueError("Фишка отсутствует.")
                     if role not in (b"gm", b"assistant") and (tokens[token_id]["owner"] != str(account) or tokens[token_id].get("hidden")):
                         raise PermissionError
+                elif kind == "draw":
+                    points = action.get("points")
+                    if not isinstance(points, list) or not 2 <= len(points) <= 256 or len(strokes) >= 300:
+                        raise ValueError("Штрих должен содержать от 2 до 256 точек. Лимит сцены — 300 штрихов.")
+                    strokes[str(uuid4())] = {
+                        "owner": str(account), "color": self.color(action.get("color")),
+                        "points": [self.position(*point, grid) for point in points],
+                    }
+                    tx.put(ink_key, json.dumps(strokes).encode())
+                elif kind == "undo":
+                    last = next((id for id in reversed(strokes) if strokes[id]["owner"] == str(account)), None)
+                    if last:
+                        del strokes[last]
+                        tx.put(ink_key, json.dumps(strokes).encode())
                 elif kind in {"grid", "hide", "remove"}:
                     if role not in (b"gm", b"assistant"):
                         raise PermissionError
@@ -171,6 +254,10 @@ class CampaignStore:
                             if any(t[axis] >= size for t in tokens.values()):
                                 raise ValueError("Сначала перемести фишки внутрь новой сетки.")
                             grid[field] = size
+                        divisions = action.get("divisions", grid.get("divisions", 1))
+                        if divisions not in (1, 2, 3, 4, 8) or type(divisions) is not int:
+                            raise ValueError("Выбери деление клетки.")
+                        grid["divisions"] = divisions
                         tx.put(settings_key, json.dumps(grid).encode())
                     else:
                         token_id = action.get("id")
@@ -178,37 +265,54 @@ class CampaignStore:
                             raise ValueError("Выбери фишку.")
                         if kind == "remove":
                             del tokens[token_id]
+                            tx.delete(b"sprite:" + scope + UUID(token_id).bytes)
                         else:
                             tokens[token_id]["hidden"] = not tokens[token_id].get("hidden", False)
                 else:
                     raise ValueError("Неизвестное действие.")
-                for axis, limit in (("x", grid["columns"]), ("y", grid["rows"])):
-                    if kind not in {"place", "move"}:
-                        break
-                    coordinate = action.get(axis)
-                    if type(coordinate) is not int or not 0 <= coordinate < limit:
-                        raise ValueError("Выбери клетку внутри карты.")
-                    tokens[token_id][axis] = coordinate
-                tx.put(key, json.dumps(tokens, ensure_ascii=False).encode())
+                if kind in ("place", "move"):
+                    tokens[token_id]["x"], tokens[token_id]["y"] = self.position(
+                        action.get("x"), action.get("y"), grid, action.get("snap") is True,
+                    )
+                if kind in ("place", "move", "hide", "remove"):
+                    tx.put(key, json.dumps(tokens, ensure_ascii=False).encode())
             if role not in (b"gm", b"assistant"):
                 tokens = {key: token for key, token in tokens.items() if not token.get("hidden")}
-            return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid}
+            return {"role": role.decode(), "account": str(account), "tokens": tokens, "grid": grid, "scenes": visible, "scene": scene, "strokes": strokes}
 
-    def map_image(self, campaign: UUID, account: UUID, image: bytes | None = None) -> bytes | None:
+    def map_image(self, campaign, account, image=None, scene=None, token=None):
         with self._environment.begin(write=image is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
-            key = b"map:" + campaign.bytes
             if role is None or (image is not None and role not in (b"gm", b"assistant")):
                 raise PermissionError
+            scope = self.scene_scope(tx, campaign, role, scene or "main")
+            grid_key = b"grid:" + scope
+            if token is None:
+                key = b"map:" + scope
+            else:
+                token = str(UUID(token))
+                key = b"sprite:" + scope + UUID(token).bytes
+                board_key = b"board:" + scope
+                tokens = json.loads(tx.get(board_key) or b"{}")
+                if token not in tokens or (tokens[token].get("hidden") and role == b"player"):
+                    raise PermissionError
             if image is not None:
-                if not (image.startswith(b"RIFF") and image[8:12] == b"WEBP"):
-                    raise ValueError("Ожидается карта WebP.")
-                grid_key = b"grid:" + campaign.bytes
-                grid = json.loads(tx.get(grid_key) or b'{"columns":24,"rows":16}')
-                grid["image"] = sha256(image).hexdigest()
-                tx.put(grid_key, json.dumps(grid).encode())
+                if not (image[:6] in (b"GIF87a", b"GIF89a") or
+                        image.startswith(b"\x89PNG\r\n\x1a\n") or
+                        image.startswith(b"\xff\xd8\xff") or
+                        (image.startswith(b"RIFF") and image[8:12] == b"WEBP")):
+                    raise ValueError("Выбери PNG, JPEG, GIF или WebP.")
+                digest = sha256(image).hexdigest()
+                if token is None:
+                    grid = json.loads(tx.get(grid_key) or b'{"columns":24,"rows":16}')
+                    grid["image"] = digest
+                    tx.put(grid_key, json.dumps(grid).encode())
+                else:
+                    tokens[token]["image"] = digest
+                    tx.put(board_key, json.dumps(tokens).encode())
                 tx.put(key, image)
             return tx.get(key)
+
 
 if __name__ == "__main__":
     import argparse

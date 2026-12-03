@@ -7,33 +7,52 @@
 <script src="/assets/table.js" defer></script>
 </head>
 <body><main class="table-page">
-<header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1></header>
+<header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1><label for="scene">Сцена</label><select id="scene"></select>
+<button id="panel-toggle" type="button" aria-expanded="false" aria-controls="table-panel">Панель</button></header>
 <p id="status" role="status">Подключение…</p>
 <div class="table-layout">
 <div id="viewport" class="map-viewport" aria-label="Карта кампании">
   <div id="board"></div>
   <div class="map-controls">
+    <button id="select-tool" type="button" aria-pressed="true">Фишки</button>
+    <button id="ruler" type="button" aria-pressed="false">Линейка</button>
+    <button id="pencil" type="button" aria-pressed="false">Карандаш</button>
+    <button id="undo" type="button">Отменить штрих</button>
+    <label>Цвет <input id="color" type="color" value="#dda263"></label>
+    <label><input id="snap" type="checkbox" checked> Магнит</label>
     <button id="pan" type="button" aria-pressed="false">Рука</button>
     <button id="fit" type="button">Вся карта</button>
-    <label for="zoom">Масштаб</label>
-    <input id="zoom" type="range" min="10" max="300" value="100">
+    <button id="zoom-out" type="button" aria-label="Отдалить">−</button>
+    <button id="zoom-in" type="button" aria-label="Приблизить">+</button>
   </div>
 </div>
-<aside>
+<aside id="table-panel">
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
 <p id="token-details">Выбери фишку на карте или в списке.</p>
 <p>Твой ID для назначения фишек <code id="account"></code></p>
 <section id="workshop" $gm><h2>Мастерская</h2>
 <details><summary>Карта и сетка</summary>
-<label for="map">Изображение карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp">
+<label for="map">Изображение карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
 <form id="grid"><label for="columns">Столбцы</label><input id="columns" required type="number" min="1" max="64">
-<label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><button>Применить сетку</button></form></details>
+<label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><label for="divisions">Деление клетки</label>
+<select id="divisions"><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select>
+<button>Применить сетку</button></form></details>
 <form id="place"><label for="name">Название фишки</label><input id="name" maxlength="50" required>
 <label for="owner">ID игрока (пусто — фишка мастера)</label><input id="owner">
+<label for="size">Размер в клетках</label><input id="size" type="number" min="0.125" max="8" step="any" value="1" required>
+<label><input id="sticker" type="checkbox"> Стикер</label>
 <button>Выбрать клетку для размещения</button></form>
+<label for="sprite">Изображение выбранной фишки или стикера</label>
+<input id="sprite" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
 <button id="hide">Скрыть или открыть выбранную фишку</button>
 <button id="remove">Убрать выбранную фишку</button>
 <div id="master-tools" $master>
+<form id="scene-form">
+<label for="scene-name">Название сцены</label><input id="scene-name" maxlength="80" required>
+<label for="scene-access">Доступ к сцене</label>
+<select id="scene-access"><option value="all">Все игроки</option><option value="team">Мастер и помощники</option><option value="master">Только мастер</option></select>
+<button value="new">Создать сцену</button><button value="edit">Изменить текущую</button>
+</form>
 <form id="assistant-role">
 <label for="assistant-id">ID участника для смены роли</label><input id="assistant-id" required>
 <button value="grant">Назначить помощником</button>

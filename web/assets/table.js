@@ -8,14 +8,43 @@ let pending;
 let ready = false;
 let stopped = false;
 const viewport = byId("viewport");
-const zoom = byId("zoom");
+const requestedScene = new URLSearchParams(location.search).get("scene");
+const namespace = "http://www.w3.org/2000/svg";
+const ink = document.createElementNS(namespace, "svg");
+ink.classList.add("ink");
+let liveMark;
+let tool = "select-tool";
+
+function sceneQuery(token) {
+  const query = new URLSearchParams();
+  if (state?.scene) query.set("scene", state.scene);
+  if (token) query.set("token", token);
+  return "?" + query;
+}
+
+function changeScene(id) {
+  location.search = new URLSearchParams({scene: id});
+}
+
+function line(points, color) {
+  const shape = document.createElementNS(namespace, "polyline");
+  shape.setAttribute("points", points.map(p => `${p.x * 44},${p.y * 44}`).join(" "));
+  shape.setAttribute("stroke", color);
+  ink.append(shape);
+  return shape;
+}
+
+function updateTools() {
+  for (const id of ["select-tool", "pan", "ruler", "pencil"]) {
+    byId(id).setAttribute("aria-pressed", String(id === tool));
+  }
+  viewport.dataset.tool = tool;
+}
 const camera = {x: 0, y: 0, scale: 1};
 let gesture;
-let hand = false;
 
 function paintCamera() {
   board.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
-  zoom.value = Math.round(camera.scale * 100);
 }
 
 function zoomAt(scale, x, y) {
@@ -39,8 +68,8 @@ function fitMap() {
 
 function mapCell(clientX, clientY) {
   const bounds = board.getBoundingClientRect();
-  const x = Math.floor((clientX - bounds.left) / (44 * camera.scale));
-  const y = Math.floor((clientY - bounds.top) / (44 * camera.scale));
+  const x = (clientX - bounds.left) / (44 * camera.scale);
+  const y = (clientY - bounds.top) / (44 * camera.scale);
   if (x < 0 || y < 0 || x >= state.grid.columns || y >= state.grid.rows) return null;
   return {x, y};
 }
@@ -50,12 +79,26 @@ function canMove(token) {
 }
 
 byId("fit").onclick = fitMap;
-byId("pan").onclick = event => {
-  hand = !hand;
-  event.currentTarget.setAttribute("aria-pressed", String(hand));
-  viewport.classList.toggle("hand", hand);
+for (const id of ["select-tool", "pan", "ruler", "pencil"]) {
+  byId(id).onclick = () => { tool = id; pending = null; updateTools(); };
+}
+for (const [id, ratio] of [["zoom-in", 1.2], ["zoom-out", 1 / 1.2]]) {
+  byId(id).onclick = () => zoomAt(camera.scale * ratio, viewport.clientWidth / 2, viewport.clientHeight / 2);
+}
+byId("panel-toggle").onclick = event => {
+  const open = byId("table-panel").classList.toggle("open");
+  event.currentTarget.setAttribute("aria-expanded", String(open));
 };
-zoom.oninput = () => zoomAt(Number(zoom.value) / 100, viewport.clientWidth / 2, viewport.clientHeight / 2);
+byId("scene").onchange = event => { if (event.target.value) changeScene(event.target.value); };
+byId("scene-form").onsubmit = async event => {
+  event.preventDefault();
+  try {
+    const action = {name: byId("scene-name").value, access: byId("scene-access").value};
+    if (event.submitter.value === "edit" && state?.scene) action.id = state.scene;
+    changeScene((await post("scene", action)).scene);
+  } catch (error) { statusLine.textContent = error.message; }
+};
+byId("undo").onclick = () => { if (ready && state?.scene) saveToken({kind: "undo"}); };
 viewport.addEventListener("wheel", event => {
   if (event.target.closest(".map-controls")) return;
   event.preventDefault();
@@ -65,17 +108,42 @@ viewport.addEventListener("wheel", event => {
 }, {passive: false});
 
 viewport.addEventListener("pointerdown", event => {
-  if (!ready || gesture || event.target.closest(".map-controls") || ![0, 1].includes(event.button)) return;
+  if (!ready || !state?.scene || gesture || event.target.closest(".map-controls") || ![0, 1].includes(event.button)) return;
   const token = event.target.closest("[data-token]");
   const id = token?.dataset.token;
-  const pan = hand || event.button === 1 || (!pending && !choices.value && !token);
+  if (event.button === 0 && ["pencil", "ruler"].includes(tool)) {
+    const start = mapCell(event.clientX, event.clientY);
+    if (!start) return;
+    gesture = {pointer: event.pointerId, tool, points: [start], color: byId("color").value};
+    viewport.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    return;
+  }
+  const pan = tool === "pan" || event.button === 1 || (!pending && !choices.value && !token);
   if (!pan && (pending || !id || !canMove(state.tokens[id]))) return;
+  const origin = id ? state.tokens[id] : null;
   gesture = {pointer: event.pointerId, pan, id, token, x: event.clientX, y: event.clientY,
-    cameraX: camera.x, cameraY: camera.y, moved: false};
+    cameraX: camera.x, cameraY: camera.y, origin, moved: false};
   if (event.button === 1) event.preventDefault();
 });
 viewport.addEventListener("pointermove", event => {
   if (gesture?.pointer !== event.pointerId) return;
+  if (gesture.tool) {
+    const point = mapCell(event.clientX, event.clientY);
+    if (!point) return;
+    const points = gesture.points;
+    if (gesture.tool === "ruler") {
+      points[1] = point;
+      statusLine.textContent = `${Math.hypot(point.x - points[0].x, point.y - points[0].y).toFixed(2)} кл.`;
+    } else if (points.length < 256) {
+      points.push(point);
+    } else {
+      points[255] = point;
+    }
+    liveMark?.remove();
+    liveMark = line(points, gesture.color);
+    return;
+  }
   const dx = event.clientX - gesture.x;
   const dy = event.clientY - gesture.y;
   if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
@@ -88,7 +156,8 @@ viewport.addEventListener("pointermove", event => {
     camera.y = gesture.cameraY + dy;
     paintCamera();
   } else {
-    gesture.token.style.transform = `translate(${dx / camera.scale}px, ${dy / camera.scale}px)`;
+    gesture.offset = `translate(${dx / camera.scale}px, ${dy / camera.scale}px)`;
+    gesture.token.style.transform = gesture.offset;
     gesture.token.classList.add("dragging");
   }
 });
@@ -96,19 +165,33 @@ function finishGesture(event) {
   if (gesture?.pointer !== event.pointerId) return;
   const finished = gesture;
   gesture = null;
+  if (finished.tool) {
+    liveMark?.remove();
+    liveMark = null;
+    if (finished.tool === "pencil" && finished.points.length > 1 && event.type === "pointerup" && ready) {
+      saveToken({kind: "draw", points: finished.points.map(p => [
+        Math.floor(p.x * 10000) / 10000, Math.floor(p.y * 10000) / 10000,
+      ]), color: finished.color});
+    }
+    return;
+  }
   if (finished.token) {
     finished.token.style.transform = "";
     finished.token.classList.remove("dragging");
   }
   if (!finished.moved || finished.pan || event.type !== "pointerup" || !ready) return;
-  const cell = mapCell(event.clientX, event.clientY);
-  if (cell) saveToken({kind: "move", id: finished.id}, cell);
+  if (!mapCell(event.clientX, event.clientY)) return;
+  const cell = {
+    x: Math.max(0, Math.min(state.grid.columns - 0.0001, finished.origin.x + (event.clientX - finished.x) / (44 * camera.scale))),
+    y: Math.max(0, Math.min(state.grid.rows - 0.0001, finished.origin.y + (event.clientY - finished.y) / (44 * camera.scale))),
+  };
+  saveToken({kind: "move", id: finished.id, snap: byId("snap").checked}, cell);
 }
 window.addEventListener("pointerup", finishGesture);
 window.addEventListener("pointercancel", finishGesture);
 
 async function post(action, data) {
-  const response = await fetch(path + "/" + action, {
+  const response = await fetch(path + "/" + action + sceneQuery(), {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify(data)
@@ -122,13 +205,31 @@ async function post(action, data) {
 
 function draw(snapshot) {
   const grid = snapshot.grid;
-  if (!state || state.grid.columns !== grid.columns || state.grid.rows !== grid.rows) {
+  const sceneChanged = state?.scene !== snapshot.scene;
+  if (sceneChanged || JSON.stringify(state?.scenes) !== JSON.stringify(snapshot.scenes)) {
+    byId("scene").replaceChildren(...Object.entries(snapshot.scenes).map(([id, scene]) => new Option(scene.name, id)));
+    byId("scene").value = snapshot.scene || "";
+    const scene = snapshot.scenes[snapshot.scene];
+    byId("scene-name").value = scene?.name || "";
+    byId("scene-access").value = scene?.access || "all";
+    if (sceneChanged) {
+      pending = null;
+      gesture = null;
+    }
+  }
+  if (grid && (sceneChanged || !state?.grid || state.grid.columns !== grid.columns || state.grid.rows !== grid.rows)) {
     buildGrid(grid.columns, grid.rows);
-    if (!state) fitMap();
+    if (sceneChanged || !state?.grid) fitMap();
     byId("columns").value = grid.columns;
     byId("rows").value = grid.rows;
   }
-  if (grid.image && grid.image !== state?.grid.image) board.style.backgroundImage = "url(" + path + "/map?v=" + grid.image + ")";
+  if (grid && (sceneChanged || (grid.divisions || 1) !== (state?.grid?.divisions || 1))) {
+    byId("divisions").value = grid.divisions || 1;
+  }
+  if (grid) board.style.setProperty("--subcell", `${44 / (grid.divisions || 1)}px`);
+  if (sceneChanged || grid?.image !== state?.grid?.image) {
+    board.style.backgroundImage = grid?.image ? `url("${path}/map?scene=${snapshot.scene}&v=${grid.image}")` : "";
+  }
   if (!state || state.role !== snapshot.role) {
     const roles = {gm: "мастер", assistant: "помощник мастера", player: "игрок"};
     statusLine.textContent = "За столом · " + roles[snapshot.role];
@@ -138,24 +239,57 @@ function draw(snapshot) {
   }
   state = snapshot;
   byId("account").textContent = state.account;
-  const selected = choices.value;
-  choices.replaceChildren(new Option("Выбрать фишку", ""));
-  for (const cell of board.children) {
-    cell.textContent = "";
-    cell.className = "";
-    cell.title = cell.getAttribute("aria-label");
+  if (!grid) {
+    board.replaceChildren();
+    choices.replaceChildren(new Option("Выбрать фишку", ""));
+    statusLine.textContent = "Нет доступных сцен.";
+    return;
   }
+  const selected = !sceneChanged ? choices.value : "";
+  choices.replaceChildren(new Option("Выбрать фишку", ""));
+  const existing = new Map([...board.querySelectorAll(".token-marker")].map(marker => [marker.dataset.token, marker]));
+  for (const [id, marker] of existing) {
+    if (!(id in state.tokens)) marker.remove();
+  }
+  ink.replaceChildren();
+  for (const stroke of Object.values(state.strokes)) {
+    line(stroke.points.map(([x, y]) => ({x, y})), stroke.color);
+  }
+  if (gesture?.tool && gesture.points.length > 1) liveMark = line(gesture.points, gesture.color);
   for (const [id, token] of Object.entries(state.tokens)) {
-    const cell = board.children[token.y * grid.columns + token.x];
-    const marker = document.createElement("span");
+    const marker = existing.get(id) || document.createElement("button");
+    marker.type = "button";
     marker.className = "token-marker";
     marker.dataset.token = id;
-    marker.textContent = token.name.trim().slice(0, 2).toLocaleUpperCase();
+    const size = token.size || 1;
+    marker.style.left = `${token.x * 44}px`;
+    marker.style.top = `${token.y * 44}px`;
+    marker.style.setProperty("--piece", `${size * 44}px`);
+    marker.style.setProperty("--piece-color", token.color || "#9a6947");
+    marker.setAttribute("aria-label", token.name);
     marker.title = token.name;
+    if (token.image) {
+      const source = `${path}/map${sceneQuery(id)}&v=${token.image}`;
+      let picture = marker.querySelector("img");
+      if (!picture) {
+        picture = document.createElement("img");
+        picture.alt = "";
+        picture.draggable = false;
+        marker.replaceChildren(picture);
+      }
+      if (picture.getAttribute("src") !== source) picture.src = source;
+    } else {
+      marker.textContent = token.name.trim().slice(0, 2).toLocaleUpperCase();
+    }
+    if (token.sticker) marker.classList.add("sticker");
     if (token.hidden) marker.classList.add("secret");
     if (selected === id) marker.classList.add("selected");
-    cell.append(marker);
-    cell.title += " · " + token.name;
+    if (gesture?.id === id && gesture.moved && !gesture.pan) {
+      gesture.token = marker;
+      marker.style.transform = gesture.offset;
+      marker.classList.add("dragging");
+    }
+    if (!existing.has(id)) board.append(marker);
     if (canMove(token)) choices.add(new Option(token.name, id));
   }
   choices.value = selected;
@@ -170,7 +304,7 @@ async function saveToken(action, cell) {
     const snapshot = await post("tokens", {...action, ...cell});
     pending = null;
     draw(snapshot);
-    statusLine.textContent = "Позиция сохранена.";
+    statusLine.textContent = action.kind === "draw" || action.kind === "undo" ? "Рисунок обновлён." : "Позиция сохранена.";
   } catch (error) {
     statusLine.textContent = error.message;
   }
@@ -181,30 +315,46 @@ function buildGrid(columns, rows) {
   board.style.gridTemplateColumns = "repeat(" + columns + ",var(--cell))";
   for (let index = 0; index < columns * rows; index++) {
     const cell = document.createElement("button");
+    cell.className = "grid-cell";
     cell.setAttribute("aria-label", "Клетка " + (index % columns + 1) + ", " + (Math.floor(index / columns) + 1));
     board.append(cell);
   }
+  board.append(ink);
 }
 board.addEventListener("click", event => {
-  if (!ready || hand) return;
-  const cell = event.target.closest("button");
-  if (!cell) return;
-  const index = Array.prototype.indexOf.call(board.children, cell);
-  const {columns} = state.grid;
-  const position = {x: index % columns, y: Math.floor(index / columns)};
-  const marker = event.target.closest("[data-token]") || cell.querySelector("[data-token]");
-  if (!pending && marker && canMove(state.tokens[marker.dataset.token])) {
-    choices.value = marker.dataset.token;
-    draw(state);
+  if (!ready || !state?.scene || tool !== "select-tool") return;
+  const marker = event.target.closest("[data-token]");
+  if (!pending && marker) {
+    if (canMove(state.tokens[marker.dataset.token])) {
+      choices.value = marker.dataset.token;
+      draw(state);
+    }
     return;
   }
-  if (pending || choices.value) saveToken(pending || {kind: "move", id: choices.value}, position);
+  const cell = event.target.closest(".grid-cell");
+  if ((!cell && !marker) || (!pending && !choices.value)) return;
+  let position = event.detail ? mapCell(event.clientX, event.clientY) : null;
+  if (!position && cell) {
+    const index = Array.prototype.indexOf.call(board.children, cell);
+    const {columns} = state.grid;
+    position = {x: index % columns, y: Math.floor(index / columns)};
+  }
+  if (position) saveToken({
+    ...(pending || {kind: "move", id: choices.value}), snap: byId("snap").checked,
+  }, position);
 });
 choices.onchange = () => { pending = null; if (state) draw(state); };
 byId("place").onsubmit = event => {
   event.preventDefault();
-  pending = {kind:"place", name:byId("name").value, owner:byId("owner").value.trim()};
+  tool = "select-tool";
+  updateTools();
+  pending = {
+    kind: "place", name: byId("name").value, owner: byId("owner").value.trim(),
+    size: Number(byId("size").value), sticker: byId("sticker").checked, color: byId("color").value,
+  };
   choices.value = "";
+  byId("table-panel").classList.remove("open");
+  byId("panel-toggle").setAttribute("aria-expanded", "false");
   statusLine.textContent = "Выбери клетку для новой фишки.";
 };
 byId("invite").onclick = async () => {
@@ -213,7 +363,7 @@ byId("invite").onclick = async () => {
 };
 
 function connect() {
-  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + path + "/live");
+  const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + path + "/live" + (requestedScene ? "?" + new URLSearchParams({scene: requestedScene}) : ""));
   let timer;
   socket.onopen = () => {
     timer = setInterval(() => { if (socket.readyState === WebSocket.OPEN) socket.send("sync"); }, 500);
@@ -226,7 +376,10 @@ function connect() {
   socket.onclose = event => {
     clearInterval(timer);
     ready = false;
+    gesture = null;
     state = undefined;
+    board.replaceChildren();
+    board.style.backgroundImage = "";
     if (stopped) return;
     if (event.code === 1008) { statusLine.textContent = "Доступ закрыт. Проверь вход в аккаунт."; return; }
     statusLine.textContent = "Восстанавливаем связь…";
@@ -239,7 +392,7 @@ connect();
 byId("grid").onsubmit = async event => {
   event.preventDefault();
   try {
-    draw(await post("tokens", {kind:"grid", columns:Number(byId("columns").value), rows:Number(byId("rows").value)}));
+    draw(await post("tokens", {kind:"grid", columns:Number(byId("columns").value), rows:Number(byId("rows").value), divisions:Number(byId("divisions").value)}));
   } catch (error) { statusLine.textContent = error.message; }
 };
 for (const kind of ["hide", "remove"]) {
@@ -249,25 +402,22 @@ for (const kind of ["hide", "remove"]) {
     catch (error) { statusLine.textContent = error.message; }
   };
 }
-byId("map").onchange = async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    const image = await createImageBitmap(file);
-    const scale = Math.min(1, 2560 / Math.max(image.width, image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    image.close();
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.86));
-    if (!blob || blob.size > 4194304) throw Error("Уменьши изображение и попробуй снова.");
-    const response = await fetch(path + "/map", {method:"POST", body:blob});
-    if (!response.ok) throw Error("Не удалось сохранить карту.");
-    statusLine.textContent = "Карта сохранена.";
-  } catch (error) { statusLine.textContent = error.message; }
-  event.target.value = "";
-};
+for (const id of ["map", "sprite"]) {
+  byId(id).onchange = async event => {
+    const file = event.target.files[0];
+    const token = id === "sprite" ? choices.value : "";
+    if (!file) return;
+    try {
+      if (!state?.scene) throw Error("Выбери сцену.");
+      if (id === "sprite" && !token) throw Error("Сначала выбери фишку или стикер.");
+      if (file.size > 4194304) throw Error("Изображение должно быть не больше 4 МБ.");
+      const response = await fetch(path + "/map" + sceneQuery(token), {method:"POST", body:file});
+      if (!response.ok) throw Error((await response.json()).detail || "Не удалось сохранить изображение.");
+      statusLine.textContent = "Изображение сохранено.";
+    } catch (error) { statusLine.textContent = error.message; }
+    event.target.value = "";
+  };
+}
 
 byId("assistant-role").onsubmit = async event => {
   event.preventDefault();

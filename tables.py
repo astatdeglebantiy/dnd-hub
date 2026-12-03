@@ -68,11 +68,11 @@ async def invite(request: Request, campaign: FromPath[UUID]) -> Response:
     return Response({"code": code}, headers=HEADERS)
 
 
-@post("/tables/{campaign:uuid}/tokens", request_max_body_size=4096)
+@post("/tables/{campaign:uuid}/tokens", request_max_body_size=16384)
 async def edit(request: Request, campaign: FromPath[UUID], data: dict) -> Response:
     require_origin(request)
     try:
-        board = request.app.state.campaigns.board(campaign, identity(request), data)
+        board = request.app.state.campaigns.board(campaign, identity(request), data, request.query_params.get("scene"))
     except PermissionError:
         raise HTTPException(status_code=403)
     except (TypeError, ValueError, AttributeError) as error:
@@ -94,7 +94,12 @@ async def live(socket: WebSocket, campaign: FromPath[UUID]) -> None:
                 await socket.close(code=1008)
                 return
             try:
-                board = socket.app.state.campaigns.board(campaign, UUID(session["account_id"]))
+                store = socket.app.state.campaigns
+                account = UUID(session["account_id"])
+                try:
+                    board = store.board(campaign, account, scene=socket.query_params.get("scene"))
+                except PermissionError:
+                    board = store.board(campaign, account)
             except PermissionError:
                 await socket.close(code=1008)
                 return
@@ -115,7 +120,7 @@ async def upload_map(request: Request, campaign: FromPath[UUID]) -> Response:
     require_origin(request)
     account = identity(request)
     try:
-        request.app.state.campaigns.map_image(campaign, account, await request.body())
+        request.app.state.campaigns.map_image(campaign, account, await request.body(), request.query_params.get("scene"), request.query_params.get("token"))
     except PermissionError:
         raise HTTPException(status_code=403)
     except ValueError as error:
@@ -125,13 +130,21 @@ async def upload_map(request: Request, campaign: FromPath[UUID]) -> Response:
 
 @get("/tables/{campaign:uuid}/map")
 async def map_image(request: Request, campaign: FromPath[UUID]) -> Response:
+    store = request.app.state.campaigns
+    account = identity(request)
     try:
-        image = request.app.state.campaigns.map_image(campaign, identity(request))
-    except PermissionError:
+        scene = request.query_params.get("scene")
+        if scene is None:
+            scene = store.board(campaign, account)["scene"]
+        image = store.map_image(campaign, account, scene=scene, token=request.query_params.get("token"))
+    except (PermissionError, ValueError):
         raise HTTPException(status_code=404)
     if not image:
         raise HTTPException(status_code=404)
-    return Response(image, media_type="image/webp", headers={
+    media_type = {
+        b"GIF8": "image/gif", b"\x89PNG": "image/png", b"RIFF": "image/webp",
+    }.get(image[:4], "image/jpeg")
+    return Response(image, media_type=media_type, headers={
         **HEADERS, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
     })
 
@@ -153,4 +166,16 @@ async def assistant_role(request: Request, campaign: FromPath[UUID], data: dict)
     return Response({"saved": True}, headers=HEADERS)
 
 
-tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map, assistant_role])
+@post("/tables/{campaign:uuid}/scene", request_max_body_size=4096)
+async def update_scene(request: Request, campaign: FromPath[UUID], data: dict) -> Response:
+    require_origin(request)
+    try:
+        scene = request.app.state.campaigns.update_scene(campaign, identity(request), data)
+    except PermissionError:
+        raise HTTPException(status_code=403)
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return Response({"scene": scene}, headers=HEADERS)
+
+
+tables_router = Router(path="/", route_handlers=[create, join, table, invite, edit, live, map_image, upload_map, assistant_role, update_scene])
