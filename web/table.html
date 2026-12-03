@@ -7,19 +7,27 @@
 <script src="/assets/table.js" defer></script>
 </head>
 <body><main class="table-page">
-<a class="auth-back" href="/account">Мои кампании</a><h1>$title</h1>
+<header class="table-header"><a class="auth-back" href="/account">← Кампании</a><h1>$title</h1></header>
 <p id="status" role="status">Подключение…</p>
 <div class="table-layout">
-<div class="board-scroll"><div id="board" aria-label="Карта кампании"></div></div>
+<div id="viewport" class="map-viewport" aria-label="Карта кампании">
+  <div id="board"></div>
+  <div class="map-controls">
+    <button id="pan" type="button" aria-pressed="false">Рука</button>
+    <button id="fit" type="button">Вся карта</button>
+    <label for="zoom">Масштаб</label>
+    <input id="zoom" type="range" min="10" max="300" value="100">
+  </div>
+</div>
 <aside>
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
-<p>Выбери фишку, затем клетку для хода.</p>
-<label for="zoom">Масштаб карты</label><input id="zoom" type="range" min="24" max="76" value="44">
+<p id="token-details">Выбери фишку на карте или в списке.</p>
 <p>Твой ID для назначения фишек <code id="account"></code></p>
 <section id="workshop" $gm><h2>Мастерская</h2>
+<details><summary>Карта и сетка</summary>
 <label for="map">Изображение карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp">
 <form id="grid"><label for="columns">Столбцы</label><input id="columns" required type="number" min="1" max="64">
-<label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><button>Применить сетку</button></form>
+<label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><button>Применить сетку</button></form></details>
 <form id="place"><label for="name">Название фишки</label><input id="name" maxlength="50" required>
 <label for="owner">ID игрока (пусто — фишка мастера)</label><input id="owner">
 <button>Выбрать клетку для размещения</button></form>

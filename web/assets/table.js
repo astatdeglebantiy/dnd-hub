@@ -7,6 +7,105 @@ let state;
 let pending;
 let ready = false;
 let stopped = false;
+const viewport = byId("viewport");
+const zoom = byId("zoom");
+const camera = {x: 0, y: 0, scale: 1};
+let gesture;
+let hand = false;
+
+function paintCamera() {
+  board.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`;
+  zoom.value = Math.round(camera.scale * 100);
+}
+
+function zoomAt(scale, x, y) {
+  scale = Math.max(0.1, Math.min(3, scale));
+  const ratio = scale / camera.scale;
+  camera.x = x - (x - camera.x) * ratio;
+  camera.y = y - (y - camera.y) * ratio;
+  camera.scale = scale;
+  paintCamera();
+}
+
+function fitMap() {
+  if (!board.offsetWidth || !board.offsetHeight) return;
+  camera.scale = Math.max(0.1, Math.min(1,
+    (viewport.clientWidth - 40) / board.offsetWidth,
+    (viewport.clientHeight - 80) / board.offsetHeight));
+  camera.x = (viewport.clientWidth - board.offsetWidth * camera.scale) / 2;
+  camera.y = (viewport.clientHeight - board.offsetHeight * camera.scale) / 2 - 16;
+  paintCamera();
+}
+
+function mapCell(clientX, clientY) {
+  const bounds = board.getBoundingClientRect();
+  const x = Math.floor((clientX - bounds.left) / (44 * camera.scale));
+  const y = Math.floor((clientY - bounds.top) / (44 * camera.scale));
+  if (x < 0 || y < 0 || x >= state.grid.columns || y >= state.grid.rows) return null;
+  return {x, y};
+}
+
+function canMove(token) {
+  return state.role !== "player" || token.owner === state.account;
+}
+
+byId("fit").onclick = fitMap;
+byId("pan").onclick = event => {
+  hand = !hand;
+  event.currentTarget.setAttribute("aria-pressed", String(hand));
+  viewport.classList.toggle("hand", hand);
+};
+zoom.oninput = () => zoomAt(Number(zoom.value) / 100, viewport.clientWidth / 2, viewport.clientHeight / 2);
+viewport.addEventListener("wheel", event => {
+  if (event.target.closest(".map-controls")) return;
+  event.preventDefault();
+  const bounds = viewport.getBoundingClientRect();
+  zoomAt(camera.scale * (event.deltaY < 0 ? 1.14 : 1 / 1.14),
+    event.clientX - bounds.left, event.clientY - bounds.top);
+}, {passive: false});
+
+viewport.addEventListener("pointerdown", event => {
+  if (!ready || gesture || event.target.closest(".map-controls") || ![0, 1].includes(event.button)) return;
+  const token = event.target.closest("[data-token]");
+  const id = token?.dataset.token;
+  const pan = hand || event.button === 1 || (!pending && !choices.value && !token);
+  if (!pan && (pending || !id || !canMove(state.tokens[id]))) return;
+  gesture = {pointer: event.pointerId, pan, id, token, x: event.clientX, y: event.clientY,
+    cameraX: camera.x, cameraY: camera.y, moved: false};
+  if (event.button === 1) event.preventDefault();
+});
+viewport.addEventListener("pointermove", event => {
+  if (gesture?.pointer !== event.pointerId) return;
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
+  if (!gesture.moved) {
+    gesture.moved = true;
+    viewport.setPointerCapture(event.pointerId);
+  }
+  if (gesture.pan) {
+    camera.x = gesture.cameraX + dx;
+    camera.y = gesture.cameraY + dy;
+    paintCamera();
+  } else {
+    gesture.token.style.transform = `translate(${dx / camera.scale}px, ${dy / camera.scale}px)`;
+    gesture.token.classList.add("dragging");
+  }
+});
+function finishGesture(event) {
+  if (gesture?.pointer !== event.pointerId) return;
+  const finished = gesture;
+  gesture = null;
+  if (finished.token) {
+    finished.token.style.transform = "";
+    finished.token.classList.remove("dragging");
+  }
+  if (!finished.moved || finished.pan || event.type !== "pointerup" || !ready) return;
+  const cell = mapCell(event.clientX, event.clientY);
+  if (cell) saveToken({kind: "move", id: finished.id}, cell);
+}
+window.addEventListener("pointerup", finishGesture);
+window.addEventListener("pointercancel", finishGesture);
 
 async function post(action, data) {
   const response = await fetch(path + "/" + action, {
@@ -25,6 +124,7 @@ function draw(snapshot) {
   const grid = snapshot.grid;
   if (!state || state.grid.columns !== grid.columns || state.grid.rows !== grid.rows) {
     buildGrid(grid.columns, grid.rows);
+    if (!state) fitMap();
     byId("columns").value = grid.columns;
     byId("rows").value = grid.rows;
   }
@@ -47,48 +147,60 @@ function draw(snapshot) {
   }
   for (const [id, token] of Object.entries(state.tokens)) {
     const cell = board.children[token.y * grid.columns + token.x];
-    cell.textContent += (cell.textContent ? ", " : "") + token.name;
-    cell.className = "occupied";
-    cell.title = cell.textContent;
-    if (state.role !== "player" || token.owner === state.account) {
-      choices.add(new Option(token.name + (token.hidden ? " · скрыта" : ""), id));
-      if (selected === id) cell.classList.add("selected");
-    }
+    const marker = document.createElement("span");
+    marker.className = "token-marker";
+    marker.dataset.token = id;
+    marker.textContent = token.name.trim().slice(0, 2).toLocaleUpperCase();
+    marker.title = token.name;
+    if (token.hidden) marker.classList.add("secret");
+    if (selected === id) marker.classList.add("selected");
+    cell.append(marker);
+    cell.title += " · " + token.name;
+    if (canMove(token)) choices.add(new Option(token.name, id));
   }
-  choices.value = selected in state.tokens ? selected : "";
+  choices.value = selected;
+  const token = state.tokens[choices.value];
+  byId("token-details").textContent = token
+    ? `${token.name} · клетка ${token.x + 1}, ${token.y + 1}${token.hidden ? " · скрыта" : ""}`
+    : "Выбери фишку на карте или в списке.";
+}
+
+async function saveToken(action, cell) {
+  try {
+    const snapshot = await post("tokens", {...action, ...cell});
+    pending = null;
+    draw(snapshot);
+    statusLine.textContent = "Позиция сохранена.";
+  } catch (error) {
+    statusLine.textContent = error.message;
+  }
 }
 
 function buildGrid(columns, rows) {
   board.replaceChildren();
   board.style.gridTemplateColumns = "repeat(" + columns + ",var(--cell))";
   for (let index = 0; index < columns * rows; index++) {
-  const cell = document.createElement("button");
-  cell.setAttribute("aria-label", "Клетка " + (index % columns + 1) + ", " + (Math.floor(index / columns) + 1));
+    const cell = document.createElement("button");
+    cell.setAttribute("aria-label", "Клетка " + (index % columns + 1) + ", " + (Math.floor(index / columns) + 1));
     board.append(cell);
   }
 }
-board.addEventListener("click", async event => {
-  const index = Array.prototype.indexOf.call(board.children, event.target);
-  if (index < 0 || !ready) return;
-  const x = index % state.grid.columns;
-  const y = Math.floor(index / state.grid.columns);
-  if (!pending && !choices.value) {
-    const own = Object.entries(state.tokens).find(([, t]) =>
-      t.x === x && t.y === y && (state.role !== "player" || t.owner === state.account));
-    if (own) { choices.value = own[0]; draw(state); }
+board.addEventListener("click", event => {
+  if (!ready || hand) return;
+  const cell = event.target.closest("button");
+  if (!cell) return;
+  const index = Array.prototype.indexOf.call(board.children, cell);
+  const {columns} = state.grid;
+  const position = {x: index % columns, y: Math.floor(index / columns)};
+  const marker = event.target.closest("[data-token]") || cell.querySelector("[data-token]");
+  if (!pending && marker && canMove(state.tokens[marker.dataset.token])) {
+    choices.value = marker.dataset.token;
+    draw(state);
     return;
   }
-  try {
-    const action = pending || {kind:"move", id:choices.value};
-    const snapshot = await post("tokens", {...action, x, y});
-    pending = null;
-    choices.value = "";
-    draw(snapshot);
-    statusLine.textContent = "Ход сохранён.";
-  } catch (error) { statusLine.textContent = error.message; }
+  if (pending || choices.value) saveToken(pending || {kind: "move", id: choices.value}, position);
 });
 choices.onchange = () => { pending = null; if (state) draw(state); };
-byId("zoom").oninput = event => board.style.setProperty("--cell", event.target.value + "px");
 byId("place").onsubmit = event => {
   event.preventDefault();
   pending = {kind:"place", name:byId("name").value, owner:byId("owner").value.trim()};

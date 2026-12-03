@@ -1,13 +1,56 @@
-.table-page { max-width: 100rem; margin: auto; padding: clamp(.9rem,3vw,3rem); }
-.table-page h1 { overflow-wrap: anywhere; }
-.table-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(14rem,19rem); gap:1.5rem; }
-.board-scroll { overflow:auto; max-height:75vh; align-self:start; border:1px solid var(--line); }
-#board { --cell:44px; display:grid; grid-template-columns:repeat(24,var(--cell)); width:max-content; background:#191c20; }
-#board button { width:var(--cell); height:var(--cell); padding:2px; border:solid #393a3e; border-width:0 1px 1px 0; background:transparent; color:var(--light); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#board button.occupied { background:#483629; color:#f1d6aa; }
-#board button:focus-visible, #board button.selected { outline:2px solid var(--ember); outline-offset:-2px; }
-.table-layout aside :is(form,label,code,output) { display:block; margin:.5rem 0; overflow-wrap:anywhere; }
-.table-layout aside :is(input,button,select) { width:100%; padding:.5rem; background:#211c1a; color:var(--light); border:1px solid var(--line); font:inherit; }
-.table-layout aside button {cursor:pointer;}
-@media(max-width:760px){ .table-layout {grid-template-columns:minmax(0,1fr);} .board-scroll{max-height:52vh;} }
-#board { background-size:100% 100%; background-repeat:no-repeat; }
+.table-page { padding: .85rem clamp(.65rem, 2vw, 1.5rem); }
+.table-header { display:flex; align-items:baseline; flex-wrap:wrap; gap:.5rem 1.5rem; }
+.table-header h1 { margin:0; overflow-wrap:anywhere; font-size:clamp(1.55rem, 3vw, 2.45rem); }
+#status { margin:.3rem 0 .7rem; color:var(--muted); }
+.table-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(13rem,18rem); gap:.8rem; }
+.map-viewport {
+  position:relative; overflow:hidden; touch-action:none; height:max(430px, calc(100dvh - 115px));
+  isolation:isolate; border:1px solid var(--line); border-radius:8px;
+  background:radial-gradient(#4b4035 1px, transparent 1px) #141316;
+  background-size:20px 20px;
+}
+.map-viewport.hand { cursor:grab; }
+.map-viewport:active { cursor:grabbing; }
+#board {
+  --cell:44px;
+  position:absolute; display:grid; width:max-content; transform-origin:top left;
+  background:#27252a center / 100% 100% no-repeat;
+  box-shadow:0 0 0 1px #9b764766, 0 12px 40px #0008;
+}
+#board button {
+  position:relative; width:var(--cell); height:var(--cell); padding:0;
+  border:solid #a19b8742; border-width:0 1px 1px 0; background:transparent; color:var(--light);
+  display:flex; align-items:center; justify-content:center; user-select:none;
+}
+#board button:focus-visible { outline:2px solid var(--ember); outline-offset:-2px; }
+.token-marker {
+  display:grid; place-items:center; flex:0 0 33px; height:33px; border-radius:50%;
+  background:radial-gradient(circle at 35% 25%, #654733, #302121 80%);
+  border:1px solid #bea273; color:#fff0d3; box-shadow:0 2px 5px #000b;
+  font:600 12px system-ui, sans-serif; cursor:grab;
+}
+.token-marker.selected { outline:2px solid var(--ember); outline-offset:2px; }
+.token-marker.secret { opacity:.62; border-style:dashed; }
+#board button:has(.dragging) { z-index:1; }
+.map-controls {
+  position:absolute; bottom:.65rem; left:.65rem; right:.65rem; width:fit-content; max-width:calc(100% - 1.3rem);
+  display:flex; align-items:center; flex-wrap:wrap; gap:.45rem;
+  padding:.45rem; border:1px solid var(--line); border-radius:6px; background:#1e1918;
+}
+.table-page :is(aside button,.map-controls button) { cursor:pointer; }
+.table-layout aside {
+  padding:.85rem; border:1px solid var(--line); border-radius:8px; background:var(--panel);
+  max-height:max(430px, calc(100dvh - 115px)); overflow:auto;
+}
+.table-layout aside :is(form,label,code,output,details) { display:block; margin:.5rem 0; overflow-wrap:anywhere; }
+.table-layout aside :is(input,button,select), .map-controls button {
+  padding:.4rem .55rem; background:#211c1a; color:var(--light); border:1px solid var(--line); font:inherit;
+}
+.table-layout aside :is(input,button,select) { width:100%; }
+.map-controls button[aria-pressed=true] { border-color:var(--ember); color:var(--ember); }
+.map-controls input { width:6rem; accent-color:var(--ember); }
+@media (max-width: 680px) {
+  .table-layout { grid-template-columns:minmax(0,1fr); }
+  .map-viewport { height:62dvh; min-height:260px; }
+  .table-layout aside { max-height:none; }
+}
