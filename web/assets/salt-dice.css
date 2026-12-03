@@ -305,3 +305,15 @@ body {
 .sheet-fields textarea { min-height:5rem; resize:vertical; font:inherit; padding:.55rem; color:var(--light); background:var(--night); border:1px solid var(--line); }
 .sheet-notes { grid-column:1 / -1; }
 .brand-icon { width:2rem; height:2rem; object-fit:cover; border-radius:.3rem; vertical-align:middle; }
+
+
+.camp__brand {
+  display:flex; align-items:center; gap:.8rem; margin-bottom:1rem;
+}
+.camp__brand .camp__subtitle { margin:0; }
+.camp__brand .brand-icon {
+  flex:none; width:clamp(2.65rem, 5vw, 4rem); height:auto; aspect-ratio:1;
+  border:1px solid #8e6c425e; border-radius:.7rem; object-fit:contain;
+}
+.auth-back { gap:.55rem; }
+.auth-back .brand-icon { flex:none; object-fit:contain; background:#080708; }

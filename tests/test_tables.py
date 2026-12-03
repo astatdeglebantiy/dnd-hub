@@ -275,3 +275,18 @@ class TableTest(TestCase):
             self.assertIn("Мира", client.get(path).text)
             self.assertEqual(client.post(sheet, data={"name": "Мира", "max_hp": "12", "hp": "13"},
                                          headers=headers).status_code, 400)
+
+    def test_html_uses_versioned_ui_assets(self):
+        import re
+
+        with TemporaryDirectory() as directory, TestClient(create_app(Path(directory))) as client:
+            home = client.get("/")
+            self.assertEqual(home.headers["cache-control"], "no-store")
+            match = re.search(r'"/ui/[a-f0-9]{16}/salt-dice\.css"', home.text)
+            self.assertIsNotNone(match)
+            css = client.get(match.group().strip('"'))
+            self.assertEqual(css.status_code, 200)
+            self.assertIn("immutable", css.headers["cache-control"])
+            invalid = client.get("/ui/invalid/salt-dice.css")
+            self.assertEqual(invalid.status_code, 404)
+            self.assertEqual(invalid.headers["cache-control"], "no-store")

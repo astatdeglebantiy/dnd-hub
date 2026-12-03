@@ -1,7 +1,6 @@
+import logging
 from html import escape
 from uuid import UUID
-from pathlib import Path
-from string import Template
 from uuid import uuid4
 from urllib.parse import urlencode
 
@@ -16,7 +15,7 @@ from accounts import AccountExists, InvalidInvitation, Provider, invitation_dige
 from auth_providers import authorization_url, oauth_credentials, oauth_subject
 from auth_store import FLOW_TTL, SESSION_TTL, new_token
 
-WEB = Path(__file__).resolve().parent / "web"
+from web_views import TEMPLATES
 FLOW_COOKIE = "dnd_flow"
 SESSION_COOKIE = "dnd_session"
 LABELS = {"discord": "Discord", "google": "Google", "email": "Email", "guest": "гость"}
@@ -33,9 +32,8 @@ HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
 def render(page: str, **values: str) -> Response[str]:
-    template = Template((WEB / f"{page}.html").read_text(encoding="utf-8"))
     return Response(
-        template.substitute(values), media_type="text/html",
+        TEMPLATES[page].substitute(values), media_type="text/html",
         headers={**HEADERS, "Referrer-Policy": "same-origin"},
     )
 
@@ -165,7 +163,10 @@ async def callback(request: Request, provider: FromPath[str]) -> Redirect:
         subject = await oauth_subject(
             provider, request.app.state.auth_origin, code, flow["verifier"], credentials,
         )
-    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+    except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
+        response_code = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else "-"
+        logging.getLogger("salt_dice").warning("Discord sign-in failed: %s (HTTP %s)",
+                                              type(error).__name__, response_code)
         return login_status("failed")
     return finish(request, "discord", subject, flow["invite"])
 

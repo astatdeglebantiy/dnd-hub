@@ -47,8 +47,8 @@ def auth_origin() -> str:
 
 def oauth_credentials(provider: str) -> tuple[str, str] | None:
     prefix = f"DND_HUB_{provider.upper()}"
-    client_id = environ.get(f"{prefix}_CLIENT_ID")
-    secret = environ.get(f"{prefix}_CLIENT_SECRET")
+    client_id = environ.get(f"{prefix}_CLIENT_ID", "").strip()
+    secret = environ.get(f"{prefix}_CLIENT_SECRET", "").strip()
     if client_id and secret:
         return client_id, secret
     return None

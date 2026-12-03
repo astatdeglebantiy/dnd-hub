@@ -111,3 +111,14 @@ class AuthTest(TestCase):
         self.assertIn("Гостевой вход", self.client.get("/account").text)
         self.assertEqual(self.client.post("/tables", data={"name": "Test"},
                                           headers={"Origin": ORIGIN}).status_code, 403)
+
+    def test_failed_request_reports_a_reference_without_exposing_exception(self):
+        from unittest.mock import patch
+
+        with self.assertLogs("salt_dice", level="ERROR") as logs:
+            with patch("auth.current_session", side_effect=RuntimeError("do not expose this")):
+                response = self.client.get("/login")
+        self.assertEqual(response.status_code, 500)
+        reference = response.json()["detail"].split()[-1]
+        self.assertIn(reference, logs.output[0])
+        self.assertNotIn("do not expose this", response.text + logs.output[0])
