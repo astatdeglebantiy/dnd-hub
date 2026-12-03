@@ -388,3 +388,60 @@ body {
 .character-panel legend { font-size:1.32rem; }
 .sheet-fields :is(input,textarea,output) { font-size:1.28rem; }
 .sheet-fields :is(input[type=number],output) { font-variant-numeric:lining-nums tabular-nums; }
+
+/* Salt Dice folio. Dividers lead into whole sections, never between a label and its field. */
+.character-panel { container-type:inline-size; width:min(calc(100% - 2rem), 78rem); }
+.sheet-heading { margin:0 0 1rem; }
+.sheet-heading h1 { margin:.35rem 0 .18rem; font-family:var(--display-font); font-weight:400; line-height:1.08; }
+.sheet-heading p { margin:0; color:var(--muted); }
+.character-panel .character-sheet-form { display:grid; gap:0; }
+.character-sheet-form fieldset { min-width:0; margin:0; padding:.65rem 0 1.2rem; }
+.character-sheet-form fieldset[hidden] { display:none; }
+.character-panel .character-sheet-form fieldset::after, .character-panel .character-guide::before { display:none; }
+.character-sheet-form legend, .sheet-group h2 {
+  margin:0; padding:0; color:var(--ember); font:400 1.32rem/1.2 var(--display-font);
+}
+.sheet-identity { grid-column:1 / -1; }
+.sheet-play-columns { display:grid; gap:1.15rem; }
+.sheet-column, .sheet-group { min-width:0; }
+.sheet-group :is(h2, summary, label) { break-after:avoid; }
+.sheet-group :is(h2, summary) { margin:0 0 .42rem; }
+.sheet-group + .sheet-group::before, .character-sheet-form[data-wizard=false] .sheet-play::before {
+  content:"❧ ◈ ☙";
+  content:"❧ ◈ ☙" / "";
+  display:block; width:min(15rem, 92%); margin:.8rem auto .75rem;
+  color:var(--ember); opacity:.7; background:var(--folio-divider); background-repeat:no-repeat;
+  font:1.05rem/1.35 Georgia,serif; text-align:center; letter-spacing:.1em;
+}
+.character-sheet-form[data-wizard=false] .sheet-play::before {
+  grid-column:1 / -1; margin:.15rem auto .85rem;
+}
+.character-sheet-form[data-wizard=false] .sheet-play { display:contents; }
+.character-sheet-form[data-wizard=false] .sheet-play > legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.ability-fields, .combat-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem .75rem; }
+.ability-fields label, .combat-fields label, .sheet-group .sheet-notes { display:grid; min-width:0; gap:.15rem; }
+.ability-fields label span { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:.2rem; }
+.ability-fields output, .sheet-proficiency output { color:var(--ember); font:400 1.25rem/1 var(--display-font); }
+.ability-fields input, .combat-fields input { font-size:1.35rem; font-variant-numeric:lining-nums tabular-nums; }
+.sheet-proficiency { margin:.65rem 0 0; display:flex; justify-content:space-between; gap:.4rem; }
+.health-fields { margin-top:.3rem; }
+.sheet-group [data-control=hp-status]:empty { display:none; }
+.sheet-group [data-control=suggest-hp] { margin:.65rem 0 0; }
+.sheet-group textarea { font:inherit; min-height:4.2rem; resize:vertical; }
+.character-sheet-form .sheet-actions { margin:.2rem 0 0; grid-column:1 / -1; }
+
+@container (min-width:34rem) {
+  .sheet-play-columns { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); }
+  .sheet-combat { padding-inline-start:1rem; border-inline-start:1px solid var(--writing-rule); }
+  .combat-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container (min-width:49rem) {
+  .character-sheet-form[data-wizard=false] { grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:0 1.2rem; }
+  .character-sheet-form[data-wizard=false] .sheet-story {
+    padding-inline-start:1rem; border-inline-start:1px solid var(--writing-rule);
+  }
+}
+@media print {
+  .sheet-heading .auth-back, .sheet-steps, .sheet-actions, [data-control=suggest-hp] { display:none !important; }
+  .sheet-group, .sheet-fields label { break-inside:avoid; }
+}

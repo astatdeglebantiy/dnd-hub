@@ -23,6 +23,12 @@ function initCharacterForm(form) {
     });
   }
 
+  const level = fields.namedItem("level");
+  const proficiency = form.querySelector('[data-control="proficiency"]');
+  level.addEventListener("input", () => {
+    proficiency.value = level.validity.valid ? "+" + (2 + Math.floor((level.valueAsNumber - 1) / 4)) : "";
+  });
+
   const suggest = form.querySelector('[data-control="suggest-hp"]');
   suggest.hidden = false;
   suggest.onclick = () => {

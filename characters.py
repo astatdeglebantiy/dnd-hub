@@ -14,9 +14,13 @@ ABILITIES = (("str", "Сила"), ("dex", "Ловкость"), ("con", "Тело
              ("int", "Интеллект"), ("wis", "Мудрость"), ("cha", "Харизма"))
 TEXT = (("name", "Имя"), ("ancestry", "Раса"), ("class", "Класс"), ("background", "Предыстория"), ("feat", "Черта"))
 NUMBERS = (("level", "Уровень", 1, 20, 1), ("ac", "Класс доспеха", 0, 99, 10),
-           ("hp", "Текущие HP", 0, 9999, 1), ("max_hp", "Максимум HP", 1, 9999, 1))
-NOTES = (("skills", "Навыки и владения"), ("attacks", "Атаки"), ("inventory", "Инвентарь"),
-         ("spells", "Заклинания"), ("notes", "Заметки"))
+           ("initiative", "Инициатива", -99, 99, 0), ("speed", "Скорость (фт)", 0, 999, 30),
+           ("hp", "Текущие HP", 0, 9999, 1), ("max_hp", "Максимум HP", 1, 9999, 1),
+           ("temp_hp", "Временные HP", 0, 9999, 0))
+NOTES = (("saves", "Спасброски"), ("skills", "Навыки и владения"),
+         ("attacks", "Атаки"), ("spells", "Заклинания"), ("inventory", "Инвентарь"),
+         ("personality", "Личность, идеалы, привязанности и слабости"),
+         ("features", "Особенности и черты"), ("notes", "Заметки"))
 
 
 def sheet_url(campaign, sheet=None, fragment=False):
@@ -48,6 +52,8 @@ def read_sheet(form):
         if not low <= value <= high:
             raise ValueError(f"{name} — от {low} до {high}.")
         data[key] = value
+    if not str(form.get("initiative", "")).strip():
+        data["initiative"] = (data["dex"] - 10) // 2
     if data["hp"] > data["max_hp"]:
         raise ValueError("Текущие HP превышают максимум.")
     data["guide"] = character_guide(data)
@@ -81,12 +87,19 @@ def number_field(sheet, key, label, low, high, default):
 def form_sections(sheet):
     basics = "".join(text_field(sheet, key, label) for key, label in TEXT)
     level, *combat = NUMBERS
-    basics += number_field(sheet, *level)
-    stats = "".join(number_field(sheet, key, label, 1, 30, 10) for key, label in ABILITIES)
-    stats += "".join(number_field(sheet, *field) for field in combat)
-    notes = "".join(f'<label class="sheet-notes">{label}<textarea name="{key}" maxlength="2000">'
-                    f'{escape(sheet.get(key, ""))}</textarea></label>' for key, label in NOTES)
-    return basics, stats, notes
+    abilities = "".join(number_field(sheet, key, label, 1, 30, 10) for key, label in ABILITIES)
+    fields = {}
+    for field in combat:
+        key = field[0]
+        if key == "initiative":
+            field = (*field[:-1], (sheet.get("dex", 10) - 10) // 2)
+        fields[key] = number_field(sheet, *field)
+    for key, label in NOTES:
+        fields[key] = (f'<label class="sheet-notes">{label}<textarea name="{key}" maxlength="2000">'
+                       f'{escape(sheet.get(key, ""))}</textarea></label>')
+    proficiency = 2 + (sheet.get("level", 1) - 1) // 4
+    return {**fields, "basics": basics + number_field(sheet, *level),
+            "abilities": abilities, "proficiency": f"+{proficiency}"}
 
 
 @get("/tables/{campaign:uuid}/characters")
@@ -112,13 +125,12 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
     except (PermissionError, KeyError):
         raise HTTPException(status_code=404) from None
     fragment = request.query_params.get("fragment") == "1"
-    basics, stats, notes = form_sections(data)
     return render_character("character", fragment, back=sheet_url(campaign, fragment=fragment),
                             action=sheet_url(campaign, sheet, fragment), title=escape(data.get("name", "Новый персонаж")),
-                            wizard="true" if sheet == "new" else "false", basics=basics, stats=stats, notes=notes,
+                            wizard="true" if sheet == "new" else "false",
                             sheet_id=escape(data.get("id", ""), quote=True),
                             actor=escape(data.get("name", ""), quote=True),
-                            guide=escape(data.get("guide") or character_guide(data)))
+                            guide=escape(data.get("guide") or character_guide(data)), **form_sections(data))
 
 
 @post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=131072)
