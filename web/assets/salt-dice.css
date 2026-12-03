@@ -343,3 +343,39 @@ body {
 .sheet-fields output { color:var(--ember); }
 .character-guide { padding:.55rem .75rem; border:1px solid var(--line); border-radius:.4rem; }
 .character-guide p { white-space:pre-line; margin:.45rem 0 0; }
+
+/* Open writing surfaces with a printed divider between sections. */
+:root {
+  --writing-rule: color-mix(in srgb, var(--muted) 46%, transparent);
+  --folio-divider:
+    linear-gradient(90deg, transparent, currentColor, transparent) center / 100% 1px,
+    radial-gradient(ellipse at center, currentColor 15%, transparent 28%) center / 1.25rem .65rem;
+}
+.auth-panel :is(input:not([type=checkbox],[type=radio],[type=color]), textarea),
+.character-panel .sheet-fields textarea {
+  width:100%; border:0; border-bottom:1px solid var(--writing-rule);
+  border-radius:0; background:transparent; padding:.36rem .08rem;
+}
+.auth-panel :is(input,textarea):focus-visible {
+  outline:0; border-bottom-color:var(--ember);
+  box-shadow:0 1px 0 var(--ember);
+}
+.auth-panel :is(input,textarea)::placeholder { color:var(--muted); opacity:.8; }
+.character-panel fieldset {
+  margin:.25rem 0 .85rem; padding:.6rem 0 .85rem;
+  border:0; border-radius:0;
+}
+.character-panel fieldset:not([hidden])::after,
+.character-guide::before {
+  content:"";
+  display:block;
+  width:min(13rem, 90%); height:.65rem;
+  margin:1.05rem auto 0;
+  background:var(--folio-divider);
+  background-repeat:no-repeat;
+  color:var(--ember); opacity:.56;
+}
+.character-panel legend { padding:0; }
+.character-guide { padding:0; border:0; border-radius:0; }
+.character-guide::before { margin:.1rem auto .65rem; }
+.character-panel .sheet-fields { column-gap:1.2rem; row-gap:.75rem; }
