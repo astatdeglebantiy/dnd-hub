@@ -7,7 +7,8 @@ from litestar.exceptions import HTTPException
 from litestar.response import Redirect, Response
 
 from auth import HEADERS, render, require_origin
-from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS, character_guide
+from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS, ANCESTRY_GUIDES, CLASS_GUIDES, FEAT_GUIDES
+from sheet_equipment import read_equipment
 from spell_catalog import MAX_CATALOG_BYTES, normalize_catalog, prepared_ids
 from tables import identity
 from web_views import TEMPLATES
@@ -36,7 +37,6 @@ SHEET_SECTIONS = {
     "personality": ("Личность", "M8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0z M4 20v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"),
     "features": ("Особенности", "M12 2l2.6 6.4 6.9.6-5.3 4.5 1.6 6.8-5.8-3.6-5.8 3.6 1.6-6.8L2.5 9l6.9-.6z"),
     "notes": ("Заметки", "M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5"),
-    "guide": ("Автозаметки", "M4 20l12-12 3 3L7 23z M6 3v6 M3 6h6 M19 2v4 M17 4h4"),
 }
 
 
@@ -87,7 +87,8 @@ def read_sheet(form):
             data["prepared_spells"] = prepared_ids(json.loads(form["prepared_spells"]))
         except (ValueError, RecursionError):
             raise ValueError("Неверный список подготовленных заклинаний.") from None
-    data["guide"] = character_guide(data)
+    if "equipment" in form:
+        data["equipment"] = read_equipment(form["equipment"])
     return data
 
 
@@ -125,9 +126,32 @@ def form_sections(sheet):
         if key == "initiative":
             field = (*field[:-1], (sheet.get("dex", 10) - 10) // 2)
         fields[key] = number_field(sheet, *field)
+    prompts = {
+        "saves": "Укажи, какими спасбросками владеешь и какие ситуационные бонусы к ним применяются.",
+        "skills": "Запиши навыки, инструменты, языки и отметь навыки с компетентностью.",
+        "attacks": "Запиши условия атак: дистанцию, боеприпасы и особые эффекты попадания.",
+        "spells": "Запиши базовую характеристику магии, ячейки и условия восстановления.",
+        "inventory": "Запиши, где лежат предметы, заряды магических вещей и кому принадлежит общая добыча.",
+        "personality": "Опиши привычку, важный принцип, дорогого тебе человека или цель и слабость героя.",
+        "features": "Запиши способности класса, народа и черт, число применений и когда они восстанавливаются.",
+        "notes": "Запиши цели, обещания, имена знакомых или события, к которым хочешь вернуться.",
+    }
+    guides = []
+    for key, source in (("class", CLASS_GUIDES), ("ancestry", ANCESTRY_GUIDES), ("feat", FEAT_GUIDES)):
+        name = sheet.get(key)
+        if name in source:
+            guides.append(f'<details class="sheet-inline-guide"><summary>{escape(name)}</summary><p>{escape(source[name])}</p></details>')
+    background = sheet.get("background")
+    background_guide = ""
+    if background in BACKGROUNDS:
+        background_guide = (f'<details class="sheet-inline-guide"><summary>{escape(background)}</summary>'
+                      '<p>Запиши полученные от предыстории владения, языки и особенность.</p></details>')
     for key, label in NOTES:
-        fields[key] = (f'<div class="sheet-notes"><span class="sheet-field-title">✦ {label}</span><textarea aria-label="{label}" name="{key}" maxlength="2000">'
-                       f'{escape(sheet.get(key, ""))}</textarea></div>')
+        guidance = "".join(guides) if key == "features" else background_guide if key == "skills" else ""
+        fields[key] = (f'<div class="sheet-notes"><p class="sheet-field-title">{prompts[key]}</p>{guidance}'
+                       f'<textarea aria-label="{label}" name="{key}" maxlength="2000">{escape(sheet.get(key, ""))}</textarea></div>')
+    fields["equipment"] = escape(json.dumps(sheet.get("equipment", {"coins": 0, "items": [], "attacks": []}),
+                                            ensure_ascii=False), quote=True)
     proficiency = 2 + (sheet.get("level", 1) - 1) // 4
     return {**fields, "basics": basics + number_field(sheet, *level),
             "abilities": abilities, "proficiency": f"+{proficiency}"}
@@ -173,7 +197,6 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
                             wizard="true" if sheet == "new" else "false",
                             sheet_id=escape(data.get("id", ""), quote=True),
                             actor=escape(data.get("name", ""), quote=True),
-                            guide=escape(data.get("guide") or character_guide(data)),
                             spell_url=f"/tables/{campaign}/spells",
                             prepared=escape(json.dumps(data.get("prepared_spells", [])), quote=True),
                             **section_icons(), **form_sections(data))

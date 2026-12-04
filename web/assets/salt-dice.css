@@ -632,3 +632,34 @@ body {
 .note-preview[hidden], textarea[hidden] { display: none !important; }
 .sheet-field-title { color: var(--muted); }
 .spell-description strong { color: #ffd4a7; }
+
+.sheet-story > legend {
+  padding: .28rem .7rem;
+  border: 1px solid #79573d;
+  border-radius: .65rem .2rem;
+  background: #32221b;
+}
+.sheet-group > h2 { margin-block: .6rem; }
+.sheet-field-title { margin: .3rem 0; font-size: .95em; line-height: 1.35; }
+.note-editor [data-edit-only][hidden] { display: none !important; }
+.note-preview { min-height: 2.7rem; background: #1a1311; }
+.note-preview :is(details,hr) { margin-block: .45rem; }
+.note-preview :is(summary,button) { cursor: pointer; }
+.note-spoiler, .note-roll, .sheet-inline-guide, .kit-items > details, [data-equipment-attacks] > details,
+[data-equipment-shop] > details {
+  padding: .45rem .6rem;
+  margin-block: .4rem;
+  border: 1px solid #79573d;
+  border-radius: .48rem .2rem;
+}
+.note-preview summary, .kit-items summary, [data-equipment-attacks] summary, [data-equipment-shop] summary {
+  color: var(--ember);
+}
+.note-roll input { max-width: 8rem; }
+[data-equipment-shop] > output { display: block; margin-block: .45rem; }
+[data-equipment-shop] details > button { margin: .25rem .25rem .1rem 0; }
+.kit-attack, .kit-items details[open], .sheet-derived > div { display: grid; gap: .35rem; }
+.kit-attack label, .kit-items label, [data-equipment-shop] > label, .sheet-derived label { display: grid; min-width: 0; }
+.kit-attack input, .kit-items input, .sheet-derived select { max-width: 100%; }
+.sheet-derived > div > div { display: flex; gap: .6rem; justify-content: space-between; }
+.sheet-derived { border-top: 1px solid var(--writing-rule); margin-top: .6rem; padding-top: .4rem; }

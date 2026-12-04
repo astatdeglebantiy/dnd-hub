@@ -478,6 +478,8 @@ class CampaignStore:
                         raise ValueError("Подготовленное заклинание отсутствует в каталоге кампании.")
             else:
                 data = {**data, "prepared_spells": sheets.get(sheet, {}).get("prepared_spells", [])}
+            if "equipment" not in data and "equipment" in sheets.get(sheet, {}):
+                data = {**data, "equipment": sheets[sheet]["equipment"]}
             record = {**data, "id": sheet, "owner": owner, "edition": "dnd-5e-2014"}
             sheets[sheet] = record
             tx.put(key, json.dumps(sheets, ensure_ascii=False).encode())

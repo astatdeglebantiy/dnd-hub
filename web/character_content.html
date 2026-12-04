@@ -4,11 +4,12 @@
       <p>D&amp;D 5e · 2014</p>
     </header>
     <form class="character-sheet-form" data-sheet="$sheet_id" data-name="$actor" method="post" action="$action" data-wizard="$wizard" data-spells-url="$spell_url">
+      <input type="hidden" name="equipment" value="$equipment">
       <input type="hidden" name="prepared_spells" value="$prepared">
       <nav class="sheet-steps" aria-label="Этапы создания" hidden>
         <button type="button" data-step="0">Персонаж</button>
         <button type="button" data-step="1">Характеристики и бой</button>
-        <button type="button" data-step="2">Личность и особенности</button>
+        <button type="button" data-step="2">Записи персонажа</button>
       </nav>
       <fieldset class="sheet-identity" data-section data-sheet-group="identity">
         <legend>$icon_identity Паспорт персонажа</legend>
@@ -19,6 +20,7 @@
         <div class="sheet-group sheet-vitals" data-sheet-group="combat">
           <h2>$icon_combat Бой и здоровье</h2>
           <div class="combat-fields">$ac $initiative $speed $hp $max_hp $temp_hp</div>
+          <div class="sheet-derived" data-derived></div>
           <button data-control="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
           <p data-control="hp-status" role="status"></p>
         </div>
@@ -38,6 +40,7 @@
           <section class="sheet-column sheet-combat" aria-label="Бой и снаряжение">
             <div class="sheet-group" data-sheet-group="attacks">
               <h2>$icon_attacks Атаки</h2>
+              <div data-equipment-attacks></div>
               $attacks
             </div>
             <div class="sheet-group" data-sheet-group="spells">
@@ -68,13 +71,14 @@
             </div>
             <div class="sheet-group" data-sheet-group="inventory">
               <h2>$icon_inventory Снаряжение</h2>
+              <div data-equipment-shop></div>
               $inventory
             </div>
           </section>
         </div>
       </fieldset>
       <fieldset class="sheet-story" data-section>
-        <legend>$icon_personality Личность и особенности</legend>
+        <legend>$icon_personality Дневник героя</legend>
         <div class="sheet-group" data-sheet-group="personality">
           <h2>$icon_personality Личность</h2>
           $personality
@@ -86,9 +90,6 @@
         <div class="sheet-group" data-sheet-group="notes">
           <h2>$icon_notes Заметки</h2>
           $notes
-        </div>
-        <div class="sheet-group" data-sheet-group="guide">
-          <details class="character-guide" open><summary>$icon_guide Автозаметки персонажа</summary><p>$guide</p></details>
         </div>
       </fieldset>
       <div class="sheet-actions">

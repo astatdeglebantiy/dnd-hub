@@ -50,19 +50,19 @@ function initCharacterForm(form) {
   };
 
   initSpellBook(form);
-  for (const field of form.querySelectorAll("textarea")) {
-    attachNoteEditor(field, async expression => {
-      const character = form.dataset.sheet || null;
-      if (typeof rollWorkspaceNote === "function") return rollWorkspaceNote(expression, character);
-      const response = await fetch(form.dataset.spellsUrl.replace(/spells$/, "tokens"), {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({kind: "roll", expression, character}),
-      });
-      const board = await response.json();
-      if (!response.ok) throw new Error(board.detail || "Бросок не выполнен.");
-      return board.rolls.at(-1).total;
+  async function rollFromSheet(expression) {
+    const character = form.dataset.sheet || null;
+    if (typeof rollWorkspaceNote === "function") return rollWorkspaceNote(expression, character);
+    const response = await fetch(form.dataset.spellsUrl.replace(/spells$/, "tokens"), {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({kind: "roll", expression, character}),
     });
+    const board = await response.json();
+    if (!response.ok) throw new Error(board.detail || "Бросок не выполнен.");
+    return board.rolls.at(-1).total;
   }
+  for (const field of form.querySelectorAll("textarea")) attachNoteEditor(field, rollFromSheet);
+  initEquipment(form, rollFromSheet);
 
   if (form.dataset.wizard === "true") {
     let current = 0;
@@ -285,3 +285,196 @@ function initSpellBook(form) {
 
 const standaloneCharacterForm = document.querySelector(".character-sheet-form");
 if (standaloneCharacterForm) initCharacterForm(standaloneCharacterForm);
+
+function initEquipment(form, roll) {
+  const field = form.elements.namedItem("equipment");
+  const kit = JSON.parse(field.value);
+  const shop = form.querySelector("[data-equipment-shop]");
+  const attacks = form.querySelector("[data-equipment-attacks]");
+  const derived = form.querySelector("[data-derived]");
+  const number = (name, fallback = 0) => {
+    const value = form.elements.namedItem(name).valueAsNumber;
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const mod = ability => ability ? Math.floor((number(ability, 10) - 10) / 2) : 0;
+  const proficiency = () => 2 + Math.floor((number("level", 1) - 1) / 4);
+  const signed = value => (value >= 0 ? "+" : "") + value;
+  const appendBonus = value => value ? signed(value) : "";
+  const save = () => { field.value = JSON.stringify(kit); };
+  const inventory = noteElement("div");
+  inventory.className = "kit-items";
+  const status = noteElement("p");
+  status.setAttribute("role", "status");
+  const load = noteElement("output");
+  const fmtWeight = value => (value / 10).toLocaleString("ru") + " фунт.";
+  const weight = () => kit.items.reduce((total, item) => total + item.quantity * item.weight, 0);
+  const totals = () => {
+    const capacity = Math.max(0, number("str", 10)) * 15;
+    load.textContent = "Вес " + fmtWeight(weight()) + " / " + capacity + " фунт." +
+      (weight() > capacity * 10 ? " · выше грузоподъёмности" : "");
+    const ability = casting.value;
+    const stats = [
+      ["Инициатива от Ловкости", signed(mod("dex"))],
+      ["Пассивное Восприятие без владения", 10 + mod("wis")],
+      ["Бонус мастерства", signed(proficiency())],
+    ];
+    if (ability) stats.push(["Сл спасброска от заклинаний", 8 + proficiency() + mod(ability)],
+                            ["Атака заклинанием", signed(proficiency() + mod(ability))]);
+    derivedValues.replaceChildren(...stats.map(([name, value]) => {
+      const line = noteElement("div");
+      line.append(noteElement("span", name), noteElement("strong", String(value)));
+      return line;
+    }));
+  };
+
+  function input(label, value, change, constraints) {
+    const control = noteElement("input");
+    control.value = String(value);
+    if (constraints) {
+      control.type = "number";
+      [control.min, control.max, control.step] = constraints;
+    } else control.maxLength = 100;
+    control.setAttribute("aria-label", label);
+    control.oninput = () => {
+      if (!control.value.trim() || !control.checkValidity()) return;
+      change(constraints ? control.valueAsNumber : control.value.trim());
+      save();
+      totals();
+    };
+    const wrap = noteElement("label", label);
+    wrap.append(control);
+    return wrap;
+  }
+
+  function action(text, callback) {
+    const button = noteElement("button", text);
+    button.type = "button";
+    button.onclick = callback;
+    return button;
+  }
+
+  const abilities = [["", "Без характеристики"], ["str", "Сила"], ["dex", "Ловкость"],
+    ["con", "Телосложение"], ["int", "Интеллект"], ["wis", "Мудрость"], ["cha", "Харизма"]];
+  const abilitySelect = (value, label) => {
+    const select = noteElement("select");
+    select.setAttribute("aria-label", label);
+    select.replaceChildren(...abilities.map(([key, name]) => new Option(name, key)));
+    select.value = value || "";
+    return select;
+  };
+  const casting = abilitySelect(kit.casting, "Характеристика для заклинаний");
+  const castLabel = noteElement("label", "Характеристика для заклинаний");
+  castLabel.append(casting);
+  const derivedValues = noteElement("div");
+  derived.append(castLabel, derivedValues);
+  casting.onchange = () => { kit.casting = casting.value; save(); totals(); };
+
+  function renderInventory() {
+    inventory.replaceChildren(...kit.items.map((item, index) => {
+      const row = noteElement("details");
+      const title = noteElement("summary");
+      const refresh = () => { title.textContent = item.name + " × " + item.quantity + " · " + fmtWeight(item.weight * item.quantity); };
+      refresh();
+      row.append(title,
+        input("Предмет", item.name, value => { item.name = value; refresh(); }),
+        input("Количество", item.quantity, value => { item.quantity = value; refresh(); }, [1, 999, 1]),
+        input("Вес единицы, фунты", item.weight / 10, value => { item.weight = Math.round(value * 10); refresh(); }, [0, 9999.9, .1]),
+        action("Убрать", () => { kit.items.splice(index, 1); save(); renderInventory(); }));
+      return row;
+    }));
+    totals();
+  }
+
+  const stock = [
+    ["Факел", 1, 10], ["Верёвка, 50 фт", 100, 100], ["Рюкзак", 200, 50],
+    ["Провизия на день", 50, 20], ["Мешок", 1, 5], ["Фляга с водой", 20, 50],
+  ];
+  const market = noteElement("details");
+  market.append(noteElement("summary", "Магазин"));
+  for (const [name, price, unitWeight] of stock) {
+    market.append(action(name + " · " + price + " мм", () => {
+      const item = kit.items.find(row => row.name === name && row.weight === unitWeight);
+      if (kit.coins < price) { status.textContent = "В кошельке недостаточно монет."; return; }
+      if (item ? item.quantity >= 999 : kit.items.length >= 100) { status.textContent = "Достигнут лимит снаряжения."; return; }
+      if (item) item.quantity++;
+      else kit.items.push({name, quantity: 1, weight: unitWeight});
+      kit.coins -= price;
+      wallet.querySelector("input").value = kit.coins;
+      status.textContent = "Куплено: " + name;
+      save();
+      renderInventory();
+    }));
+  }
+  const wallet = input("Кошелёк, медные монеты", kit.coins, value => { kit.coins = value; }, [0, 99999999, 1]);
+  shop.append(wallet, load, market, action("Добавить свой предмет", () => {
+    if (kit.items.length >= 100) return;
+    kit.items.push({name: "Новый предмет", quantity: 1, weight: 0});
+    save();
+    renderInventory();
+    inventory.lastElementChild.open = true;
+  }), status, inventory);
+
+  function renderAttacks() {
+    attacks.replaceChildren(...kit.attacks.map((attack, index) => {
+      const row = noteElement("details");
+      const summary = noteElement("summary");
+      const controls = noteElement("div");
+      controls.className = "kit-attack";
+      const ability = abilitySelect(attack.ability, "Характеристика атаки");
+      const mastery = noteElement("input");
+      mastery.type = "checkbox";
+      mastery.checked = Boolean(attack.training);
+      const masteryLabel = noteElement("label", "Добавлять мастерство");
+      masteryLabel.append(mastery);
+      const attackBonus = () => mod(attack.ability) + (attack.training ? proficiency() : 0) + attack.bonus;
+      const damage = () => attack.damage + appendBonus(mod(attack.ability) + attack.damage_bonus);
+      const refresh = () => { summary.textContent = attack.name + " · " + signed(attackBonus()) + " · " + damage() + " " + attack.kind; };
+      row.refreshAttack = refresh;
+      const result = noteElement("output");
+      result.setAttribute("aria-live", "polite");
+      function rollButton(name, expression) {
+        return action(name, async event => {
+          event.currentTarget.disabled = true;
+          const button = event.currentTarget;
+          try { result.textContent = name + ": " + await roll(expression()); }
+          catch (error) { result.textContent = error.message; }
+          finally { button.disabled = false; }
+        });
+      }
+      ability.onchange = () => { attack.ability = ability.value; save(); refresh(); };
+      mastery.onchange = () => { attack.training = Number(mastery.checked); save(); refresh(); };
+      const damageField = input("Кубы урона, например 1d6", attack.damage, () => {});
+      damageField.querySelector("input").oninput = event => {
+        const value = event.target.value.trim().toLowerCase();
+        if (!/^[1-9][0-9]?d[1-9][0-9]{0,2}$/.test(value)) return;
+        attack.damage = value;
+        refresh();
+        save();
+      };
+      controls.append(input("Название", attack.name, value => { attack.name = value; }),
+        ability, masteryLabel, input("Бонус атаки", attack.bonus, value => { attack.bonus = value; }, [-99, 99, 1]),
+        damageField, input("Добавка к урону", attack.damage_bonus, value => { attack.damage_bonus = value; }, [-99, 99, 1]),
+        input("Тип урона", attack.kind, value => { attack.kind = value; }),
+        rollButton("Атака", () => "1d20" + appendBonus(attackBonus())),
+        rollButton("Урон", damage), result,
+        action("Удалить атаку", () => { kit.attacks.splice(index, 1); save(); renderAttacks(); }));
+      row.append(summary, controls);
+      refresh();
+      return row;
+    }), action("Добавить атаку", () => {
+      if (kit.attacks.length >= 50) return;
+      kit.attacks.push({name: "Новая атака", ability: "str", training: 0, bonus: 0,
+        damage: "1d6", damage_bonus: 0, kind: "дробящий"});
+      save();
+      renderAttacks();
+      attacks.children[kit.attacks.length - 1].open = true;
+    }));
+  }
+
+  form.addEventListener("input", () => {
+    totals();
+    for (const row of attacks.children) row.refreshAttack?.();
+  });
+  renderInventory();
+  renderAttacks();
+}

@@ -17,10 +17,9 @@ function noteInline(element, text) {
       link.rel = "noopener noreferrer";
       element.append(link);
     } else if (secret) {
-      const button = noteElement("button", "Показать спойлер");
-      button.type = "button";
-      button.onclick = () => { button.textContent = button.textContent === secret ? "Показать спойлер" : secret; };
-      element.append(button);
+      const fold = noteElement("details");
+      fold.append(noteElement("summary", "Спойлер"), noteElement("span", secret));
+      element.append(fold);
     } else element.append(noteElement(bold ? "strong" : italic ? "em" : "code", bold || italic || code));
     offset = match.index + match[0].length;
   }
@@ -43,19 +42,40 @@ function attachNoteEditor(field, roll) {
   tools.append(toggle);
 
   function render() {
+    const openSpoilers = [...preview.querySelectorAll(".note-spoiler")].map(block => block.open);
+    let spoilerIndex = 0;
     preview.replaceChildren();
     let list;
     let fence;
+    let spoiler;
+    let target = preview;
     for (const [index, line] of field.value.split("\n").entries()) {
+      const fold = !fence && line.match(/^:::spoiler(?:\s+(.+))?$/);
+      if (fold && !spoiler) {
+        spoiler = noteElement("details");
+        spoiler.className = "note-spoiler";
+        spoiler.open = Boolean(openSpoilers[spoilerIndex++]);
+        spoiler.append(noteElement("summary", fold[1] || "Спойлер"));
+        preview.append(spoiler);
+        target = spoiler;
+        list = null;
+        continue;
+      }
+      if (!fence && spoiler && line.trim() === ":::") {
+        spoiler = null;
+        target = preview;
+        list = null;
+        continue;
+      }
       if (line.startsWith("```")) {
         if (fence) fence = null;
-        else { fence = noteElement("pre"); preview.append(fence); }
+        else { fence = noteElement("pre"); target.append(fence); }
         list = null;
         continue;
       }
       if (fence) { fence.textContent += line + "\n"; continue; }
       const resource = line.match(/^::resource\s+(.+?)\s+(\d{1,5})\/(\d{1,5})\s*$/);
-      const dice = line.match(/^::roll\s+(\d{1,3}d\d{1,4}(?:[+-]\d{1,4})?)\s*$/i);
+      const dice = line.match(/^::roll\s+(\d{0,3}d\d{1,4}(?:[+-]\d{1,4})?)\s*$/i);
       const item = line.match(/^\s*(?:([-+*])|(\d+)\.)\s+(.+)$/);
       const heading = line.match(/^(#{1,6})\s+(.+)$/);
       if (!item) list = null;
@@ -75,34 +95,38 @@ function attachNoteEditor(field, roll) {
             lines[index] = "::resource " + name + " " + Math.max(0, Math.min(Number(max), Number(current) + step)) + "/" + max;
             const value = lines.join("\n");
             if (field.maxLength >= 0 && value.length > field.maxLength) return;
-            const position = Array.from(preview.children).indexOf(row);
+            const position = Array.from(preview.querySelectorAll(".note-resource")).indexOf(row);
             field.value = value;
             field.dispatchEvent(new Event("input", {bubbles: true}));
-            preview.children[position]?.querySelector("button:not(:disabled)")?.focus();
+            preview.querySelectorAll(".note-resource")[position]?.querySelector("button:not(:disabled)")?.focus();
           };
           row.append(button);
         }
-        preview.append(row);
+        target.append(row);
       } else if (dice) {
-        const button = noteElement("button", "⚄ " + dice[1]);
+        const row = noteElement("details");
+        row.className = "note-roll";
+        const formula = noteElement("input");
+        formula.value = dice[1];
+        formula.setAttribute("aria-label", "Формула броска");
+        const button = noteElement("button", "Бросить");
         const result = noteElement("output");
-        const row = noteElement("p");
         button.type = "button";
         button.onclick = async () => {
           button.disabled = true;
-          try { result.textContent = " " + await roll(dice[1]); }
+          try { result.textContent = " " + await roll(formula.value.trim()); }
           catch (error) { result.textContent = " " + error.message; }
           finally { button.disabled = false; }
         };
-        row.append(button, result);
-        preview.append(row);
-      } else if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) preview.append(noteElement("hr"));
+        row.append(noteElement("summary", "⚄ " + dice[1]), formula, button, result);
+        target.append(row);
+      } else if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) target.append(noteElement("hr"));
       else if (item) {
         const tag = item[2] ? "ol" : "ul";
         if (list?.localName !== tag) {
           list = noteElement(tag);
           if (item[2]) list.start = Number(item[2]);
-          preview.append(list);
+          target.append(list);
         }
         const entry = noteElement("li");
         noteInline(entry, item[3]);
@@ -111,7 +135,7 @@ function attachNoteEditor(field, roll) {
         const quote = line.startsWith("> ");
         const block = noteElement(heading ? "h" + Math.min(6, heading[1].length + 2) : quote ? "blockquote" : "p");
         noteInline(block, heading ? heading[2] : quote ? line.slice(2) : line);
-        preview.append(block);
+        target.append(block);
       }
     }
     if (!preview.hasChildNodes()) preview.append(noteElement("p", "Заметка пока пуста."));
@@ -120,15 +144,24 @@ function attachNoteEditor(field, roll) {
   function showPreview(show) {
     preview.hidden = !show;
     field.hidden = show;
-    toggle.textContent = show ? "Редактировать" : "Предпросмотр";
+    toggle.textContent = show ? "Редактировать" : "Готово";
     toggle.setAttribute("aria-pressed", String(show));
+    for (const button of tools.querySelectorAll("[data-edit-only]")) button.hidden = show;
     if (show) render();
   }
-  toggle.onclick = () => showPreview(preview.hidden);
+  toggle.onclick = () => {
+    showPreview(preview.hidden);
+    if (!field.hidden) field.focus();
+  };
+  preview.ondblclick = event => {
+    if (event.target.closest("button, summary, a, input, output")) return;
+    showPreview(false);
+    field.focus();
+  };
   field.addEventListener("input", () => { if (!preview.hidden) render(); });
   for (const [label, format, block] of [
     ["Жирный", text => "**" + (text || "текст") + "**"],
-    ["Спойлер", text => "||" + (text || "секрет").replaceAll("\n", " ") + "||"],
+    ["Спойлер", text => ":::spoiler Название\n" + (text || "Скрытый текст") + "\n:::", true],
     ["Ресурс", text => "::resource " + (text || "Ячейки").replaceAll("\n", " ") + " 3/3", true],
     ["Разделитель", () => "---", true],
     ["Бросок", text => "::roll " + (text.trim() || "1d20"), true],
@@ -148,6 +181,8 @@ function attachNoteEditor(field, roll) {
       field.dispatchEvent(new Event("input", {bubbles: true}));
       field.focus();
     };
+    button.dataset.editOnly = "";
     tools.append(button);
   }
+  showPreview(true);
 }
