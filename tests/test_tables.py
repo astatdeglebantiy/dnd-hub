@@ -272,7 +272,15 @@ class TableTest(TestCase):
             self.assertEqual(client.get(sheet).status_code, 404)
             self.assertNotIn("Мира", client.get(path).text)
             sign_in(master)
-            self.assertIn("Мира", client.get(path).text)
+            standalone = client.get(path)
+            self.assertIn("Мира", standalone.text)
+            self.assertIn("К столу", standalone.text)
+            fragment = client.get(path + "?fragment=1")
+            self.assertNotIn("К столу", fragment.text)
+            self.assertNotIn("<h1>Персонажи</h1>", fragment.text)
+            self.assertIn(f'href="{sheet}?fragment=1"', fragment.text)
+            self.assertIn('class="character-roster-create"', fragment.text)
+            self.assertIn("1 ур.", fragment.text)
             self.assertEqual(client.post(sheet, data={"name": "Мира", "max_hp": "12", "hp": "13"},
                                          headers=headers).status_code, 400)
 

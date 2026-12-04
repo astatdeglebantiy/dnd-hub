@@ -1180,8 +1180,7 @@ function setupCharacterWindow(window) {
     const anchor = event.target.closest("a");
     if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (anchor.hasAttribute("data-character-close")) window.querySelector(".window-title > .window-close").click();
-    else load(anchor.href);
+    load(anchor.href);
   });
   content.addEventListener("submit", async event => {
     event.preventDefault();

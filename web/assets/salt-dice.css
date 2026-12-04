@@ -510,3 +510,97 @@ body {
 @container (min-width:43rem) {
   .sheet-vitals .combat-fields { grid-template-columns:repeat(6,minmax(0,1fr)); }
 }
+
+.character-roster {
+  display: grid;
+  gap: .75rem;
+  margin-block: .1rem;
+}
+
+.character-roster-create,
+.character-roster-link {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .55rem .75rem;
+  color: var(--light);
+  text-decoration: none;
+  border: 1px solid #79573d;
+  border-radius: .65rem .25rem;
+}
+
+.character-roster-create {
+  color: #ffe0bc;
+  background: linear-gradient(110deg, #50321f, #302018);
+  font-weight: 700;
+}
+
+.character-roster-create span {
+  color: #efbb87;
+  font-size: 1.15em;
+}
+
+.character-roster-list {
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.character-roster-link {
+  background: linear-gradient(110deg, #2d211b, #1f1817);
+}
+
+.character-roster :is(.character-roster-create, .character-roster-link):hover {
+  border-color: #d29a66;
+  background: #453024;
+}
+
+.character-roster :is(.character-roster-create, .character-roster-link):focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.character-roster-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 1.85rem;
+  block-size: 1.85rem;
+  border: 1px solid #79573d;
+  border-radius: .5rem .15rem;
+  color: var(--ember);
+}
+
+.character-roster-label {
+  min-width: 0;
+  display: grid;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.character-roster-label strong {
+  font-size: 1.13em;
+}
+
+.character-roster-label small,
+.character-roster-empty {
+  color: var(--muted);
+}
+
+.character-roster-arrow {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ember);
+  font-size: 1.4em;
+}
+
+.character-roster-empty {
+  margin: 0;
+  padding: .8rem .75rem;
+  border: 1px dashed #79573d;
+  border-radius: .65rem .25rem;
+}

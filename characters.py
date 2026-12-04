@@ -143,9 +143,21 @@ async def character_list(request: Request, campaign: UUID) -> Response:
     except PermissionError:
         raise HTTPException(status_code=404) from None
     fragment = request.query_params.get("fragment") == "1"
-    links = "".join(f'<li><a class="campaign-link" href="{sheet_url(campaign, item["id"], fragment)}">'
-                    f'{escape(item["name"])}</a></li>' for item in sheets)
-    return render_character("characters", fragment, table=f"/tables/{campaign}", links=links,
+    rows = []
+    for item in sheets:
+        facts = [item.get("class", ""), f'{item.get("level", 1)} ур.']
+        meta = escape(" · ".join(value for value in facts if value))
+        rows.append(
+            f'<li><a class="character-roster-link" href="{sheet_url(campaign, item["id"], fragment)}">'
+            '<span class="character-roster-icon" aria-hidden="true">◇</span>'
+            f'<span class="character-roster-label"><strong>{escape(item["name"])}</strong><small>{meta}</small></span>'
+            '<span class="character-roster-arrow" aria-hidden="true">›</span></a></li>'
+        )
+    roster = ('<ul class="character-roster-list" aria-label="Листы персонажей">' + "".join(rows) + "</ul>"
+              if rows else '<p class="character-roster-empty">Пока нет персонажей.</p>')
+    heading = ("" if fragment else
+               f'<a class="auth-back" href="/tables/{campaign}">← К столу</a><h1>Персонажи</h1>')
+    return render_character("characters", fragment, heading=heading, roster=roster,
                             create=sheet_url(campaign, "new", fragment))
 
 
