@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 
 MAX_CATALOG_BYTES = 2 * 1024 * 1024
 MAX_SPELLS = 2000
@@ -67,3 +68,6 @@ def normalize_catalog(raw):
         except ValueError as error:
             raise ValueError(f"Заклинание №{index}. {error}") from None
     return result
+
+
+STARTER_SPELLS = normalize_catalog((Path(__file__).resolve().parent / "rules" / "srd51-spells-ru.json").read_bytes())

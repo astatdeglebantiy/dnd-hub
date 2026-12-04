@@ -7,6 +7,7 @@ from litestar.testing import TestClient
 
 from app import create_app
 from auth import SESSION_COOKIE
+from spell_catalog import STARTER_SPELLS
 
 
 class SpellCatalogTest(TestCase):
@@ -38,24 +39,34 @@ class SpellCatalogTest(TestCase):
                 self.assertEqual(client.post(url, json=updated, headers=origin).status_code, 200)
                 duplicate = {"version": 1, "spells": [first, first]}
                 self.assertEqual(client.post(url, json=duplicate, headers=origin).status_code, 400)
-                self.assertEqual(client.get(f"/tables/{other}/spells").json()["spells"], [])
+                other_catalog = client.get(f"/tables/{other}/spells").json()["spells"]
+                self.assertCountEqual((item["id"] for item in other_catalog), STARTER_SPELLS)
+                self.assertEqual(len(other_catalog), 12)
+                self.assertTrue(all(item["license"] == "CC BY 4.0" and
+                                    "Wizards of the Coast LLC" in item["attribution"]
+                                    for item in other_catalog))
+                collision = {"version": 1, "spells": [{**first, "id": "srd51-shield"}]}
+                self.assertEqual(client.post(url, json=collision, headers=origin).status_code, 400)
 
                 client.cookies.set(SESSION_COOKIE, sessions[player])
                 public_catalog = client.get(url).json()
                 self.assertFalse(public_catalog["can_import"])
-                self.assertEqual([item["name"] for item in public_catalog["spells"]], ["Искра у костра", "Сигнал"])
+                catalog_by_id = {item["id"]: item for item in public_catalog["spells"]}
+                self.assertEqual(catalog_by_id["campfire-spark"]["name"], "Искра у костра")
+                self.assertEqual(catalog_by_id["night-signal"]["name"], "Сигнал")
+                self.assertEqual(catalog_by_id["srd51-shield"]["name"], "Щит")
                 new = f"/tables/{campaign}/characters/new?fragment=1"
-                form = {"name": "Бард", "prepared_spells": '["campfire-spark"]', "spells": "Мои заметки"}
+                form = {"name": "Бард", "prepared_spells": '["campfire-spark", "srd51-shield"]', "spells": "Мои заметки"}
                 invalid = {**form, "prepared_spells": '["missing"]'}
                 self.assertEqual(client.post(new, data=invalid, headers=origin).status_code, 400)
                 saved = client.post(new, data=form, headers=origin)
                 self.assertEqual(saved.status_code, 200)
-                self.assertIn('value="[&quot;campfire-spark&quot;]"', saved.text)
+                self.assertIn('value="[&quot;campfire-spark&quot;, &quot;srd51-shield&quot;]"', saved.text)
                 sheet = str(saved.url)
 
             with TestClient(create_app(data_dir)) as client:
                 client.cookies.set(SESSION_COOKIE, sessions[player])
-                self.assertEqual(len(client.get(url).json()["spells"]), 2)
+                self.assertEqual(len(client.get(url).json()["spells"]), 14)
                 reopened = client.get(sheet)
-                self.assertIn('value="[&quot;campfire-spark&quot;]"', reopened.text)
+                self.assertIn('value="[&quot;campfire-spark&quot;, &quot;srd51-shield&quot;]"', reopened.text)
                 self.assertIn("Мои заметки", reopened.text)

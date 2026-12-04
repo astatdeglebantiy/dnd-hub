@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "spells": [
+    {
+      "id": "srd51-acid-splash",
+      "name": "Кислотный всплеск",
+      "level": 0,
+      "school": "Вызов",
+      "classes": [
+        "Волшебник",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "60 фт",
+      "components": "В, С",
+      "duration": "Мгновенно",
+      "description": "Выбери одно существо или два существа на расстоянии не более 5 фт друг от друга. Обе цели должны быть в пределах дальности. Каждая цель, провалившая спасбросок Ловкости, получает 1d6 урона кислотой. Урон растёт до 2d6, 3d6 и 4d6 на 5-м, 11-м и 17-м уровнях.",
+      "source": "SRD 5.1 · Acid Splash",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-ray-of-frost",
+      "name": "Луч мороза",
+      "level": 0,
+      "school": "Воплощение",
+      "classes": [
+        "Волшебник",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "60 фт",
+      "components": "В, С",
+      "duration": "Мгновенно",
+      "description": "Соверши дальнобойную атаку заклинанием по существу. При попадании оно получает 1d8 урона холодом, а его скорость уменьшается на 10 фт до начала твоего следующего хода. Урон растёт до 2d8, 3d8 и 4d8 на 5-м, 11-м и 17-м уровнях.",
+      "source": "SRD 5.1 · Ray of Frost",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-light",
+      "name": "Свет",
+      "level": 0,
+      "school": "Воплощение",
+      "classes": [
+        "Бард",
+        "Волшебник",
+        "Жрец",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "Касание",
+      "components": "В, М (светлячок или фосфоресцирующий мох)",
+      "duration": "1 час",
+      "description": "Коснись предмета размером до 10 фт по любому измерению. Он даёт яркий свет в радиусе 20 фт и тусклый ещё на 20 фт. Непрозрачное покрытие блокирует свет. Если предмет носит или держит враждебное существо, оно может избежать эффекта спасброском Ловкости. Повторное накладывание или отмена действием гасят свет.",
+      "source": "SRD 5.1 · Light",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-mage-hand",
+      "name": "Магическая рука",
+      "level": 0,
+      "school": "Вызов",
+      "classes": [
+        "Бард",
+        "Волшебник",
+        "Колдун",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "30 фт",
+      "components": "В, С",
+      "duration": "1 минута",
+      "description": "В выбранной точке появляется призрачная рука. Действием можно управлять рукой и перемещать её на 30 фт. Она может брать предметы, открывать незапертое и доставать вещи из открытых ёмкостей. Рука не атакует, не активирует магические предметы и поднимает до 10 фунтов. Она исчезает при повторном накладывании, отмене действием или удалении от тебя дальше 30 фт.",
+      "source": "SRD 5.1 · Mage Hand",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-cure-wounds",
+      "name": "Лечение ран",
+      "level": 1,
+      "school": "Воплощение",
+      "classes": [
+        "Бард",
+        "Друид",
+        "Жрец",
+        "Паладин",
+        "Следопыт"
+      ],
+      "casting_time": "1 действие",
+      "range": "Касание",
+      "components": "В, С",
+      "duration": "Мгновенно",
+      "description": "Цель восстанавливает 1d8 + модификатор твоей заклинательной характеристики HP. На нежить и конструктов эффекта нет. Каждый круг ячейки выше первого добавляет 1d8 к лечению.",
+      "source": "SRD 5.1 · Cure Wounds",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-healing-word",
+      "name": "Лечащее слово",
+      "level": 1,
+      "school": "Воплощение",
+      "classes": [
+        "Бард",
+        "Друид",
+        "Жрец"
+      ],
+      "casting_time": "1 бонусное действие",
+      "range": "60 фт",
+      "components": "В",
+      "duration": "Мгновенно",
+      "description": "Видимое существо восстанавливает 1d4 + модификатор твоей заклинательной характеристики HP. На нежить и конструктов эффекта нет. Каждый круг ячейки выше первого добавляет 1d4 к лечению.",
+      "source": "SRD 5.1 · Healing Word",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-magic-missile",
+      "name": "Магическая стрела",
+      "level": 1,
+      "school": "Воплощение",
+      "classes": [
+        "Волшебник",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "120 фт",
+      "components": "В, С",
+      "duration": "Мгновенно",
+      "description": "Распредели три снаряда между видимыми существами в пределах дальности. Они попадают одновременно и автоматически. Каждый наносит 1d4 + 1 урона силовым полем. За каждый круг ячейки выше первого добавляется один снаряд.",
+      "source": "SRD 5.1 · Magic Missile",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-shield",
+      "name": "Щит",
+      "level": 1,
+      "school": "Ограждение",
+      "classes": [
+        "Волшебник",
+        "Чародей"
+      ],
+      "casting_time": "1 реакция при попадании по тебе атакой или выборе тебя целью «Магической стрелы»",
+      "range": "На себя",
+      "components": "В, С",
+      "duration": "1 раунд",
+      "description": "До начала твоего следующего хода КД повышается на 5, включая расчёт вызвавшего реакцию попадания. Урон от «Магической стрелы» по тебе за это время отменяется.",
+      "source": "SRD 5.1 · Shield",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-bless",
+      "name": "Благословение",
+      "level": 1,
+      "school": "Чары",
+      "classes": [
+        "Жрец",
+        "Паладин"
+      ],
+      "casting_time": "1 действие",
+      "range": "30 фт",
+      "components": "В, С, М (немного святой воды)",
+      "duration": "Концентрация, до 1 минуты",
+      "description": "Выбери до трёх существ в пределах дальности. До конца эффекта они прибавляют 1d4 к своим броскам атаки и спасброскам. Каждый круг ячейки выше первого даёт одну дополнительную цель.",
+      "source": "SRD 5.1 · Bless",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-aid",
+      "name": "Подмога",
+      "level": 2,
+      "school": "Ограждение",
+      "classes": [
+        "Жрец",
+        "Паладин"
+      ],
+      "casting_time": "1 действие",
+      "range": "30 фт",
+      "components": "В, С, М (маленькая полоска белой ткани)",
+      "duration": "8 часов",
+      "description": "Текущие и максимальные HP до трёх выбранных существ увеличиваются на 5. Каждый круг ячейки выше второго увеличивает обе прибавки ещё на 5.",
+      "source": "SRD 5.1 · Aid",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-misty-step",
+      "name": "Туманный шаг",
+      "level": 2,
+      "school": "Вызов",
+      "classes": [
+        "Волшебник",
+        "Колдун",
+        "Чародей"
+      ],
+      "casting_time": "1 бонусное действие",
+      "range": "На себя",
+      "components": "В",
+      "duration": "Мгновенно",
+      "description": "Телепортируйся в видимое свободное место в пределах 30 фт.",
+      "source": "SRD 5.1 · Misty Step",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    },
+    {
+      "id": "srd51-fireball",
+      "name": "Огненный шар",
+      "level": 3,
+      "school": "Воплощение",
+      "classes": [
+        "Волшебник",
+        "Чародей"
+      ],
+      "casting_time": "1 действие",
+      "range": "150 фт",
+      "components": "В, С, М (шарик из помёта летучей мыши и серы)",
+      "duration": "Мгновенно",
+      "description": "Вокруг выбранной точки вспыхивает сфера радиусом 20 фт. Существа в области совершают спасбросок Ловкости. При провале они получают 8d6 урона огнём, при успехе половину. Огонь огибает углы и поджигает горючие предметы, которые никто не носит и не несёт. Каждый круг ячейки выше третьего добавляет 1d6 урона.",
+      "source": "SRD 5.1 · Fireball",
+      "license": "CC BY 4.0",
+      "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode. Salt Dice: сокращённая адаптация на русском; полный текст в SRD."
+    }
+  ]
+}

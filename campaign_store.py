@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import lmdb
 from PIL import Image
 
-from spell_catalog import MAX_CATALOG_BYTES, MAX_SPELLS, spell_key
+from spell_catalog import MAX_CATALOG_BYTES, MAX_SPELLS, STARTER_SPELLS, spell_key
 
 
 @dataclass(frozen=True)
@@ -438,13 +438,15 @@ class CampaignStore:
                 raise PermissionError
             catalog = json.loads(tx.get(key) or b"{}")
             if imported is not None:
+                if (imported.keys() - catalog.keys()) & STARTER_SPELLS.keys():
+                    raise ValueError("ID встроенного заклинания занят. Для своей версии используй другой ID.")
                 updated = {**catalog, **imported}
                 payload = json.dumps(updated, ensure_ascii=False, separators=(",", ":")).encode()
                 if len(updated) > MAX_SPELLS or len(payload) > MAX_CATALOG_BYTES:
                     raise ValueError("Достигнут лимит каталога кампании (2000 записей или 2 МиБ).")
                 tx.put(key, payload)
                 catalog = updated
-            return {"spells": list(catalog.values()), "can_import": role == b"gm"}
+            return {"spells": list({**STARTER_SPELLS, **catalog}.values()), "can_import": role == b"gm"}
 
     def characters(self, campaign, account, *, sheet=None, data=None):
         with self._environment.begin(write=data is not None) as tx:
@@ -472,7 +474,7 @@ class CampaignStore:
                 selected = data["prepared_spells"]
                 if selected:
                     catalog = json.loads(tx.get(spell_key(campaign)) or b"{}")
-                    if any(item not in catalog for item in selected):
+                    if any(item not in catalog and item not in STARTER_SPELLS for item in selected):
                         raise ValueError("Подготовленное заклинание отсутствует в каталоге кампании.")
             else:
                 data = {**data, "prepared_spells": sheets.get(sheet, {}).get("prepared_spells", [])}
