@@ -1,10 +1,9 @@
     <header class="sheet-heading">
-      <a class="auth-back" href="$back">← Персонажи</a>
-      <h1>$title</h1>
+      <a class="auth-back sheet-return" href="$back" aria-label="К списку персонажей" title="К списку персонажей">←</a>
+      <h1>$icon_identity $title</h1>
       <p>D&amp;D 5e · 2014</p>
     </header>
     <form class="character-sheet-form" data-sheet="$sheet_id" data-name="$actor" method="post" action="$action" data-wizard="$wizard" data-spells-url="$spell_url">
-      <nav class="sheet-quick-nav" aria-label="Разделы листа" hidden>$quick_nav</nav>
       <input type="hidden" name="prepared_spells" value="$prepared">
       <nav class="sheet-steps" aria-label="Этапы создания" hidden>
         <button type="button" data-step="0">Персонаж</button>

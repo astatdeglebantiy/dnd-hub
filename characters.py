@@ -42,13 +42,11 @@ SHEET_SECTIONS = {
 
 def section_icons():
     markup = {}
-    links = []
-    for key, (label, path) in SHEET_SECTIONS.items():
+    for key, (_, path) in SHEET_SECTIONS.items():
         icon = (f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" '
                 f'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>')
         markup[f"icon_{key}"] = icon
-        links.append(f'<button type="button" data-jump="{key}" aria-label="{label}" title="{label}">{icon}</button>')
-    return {**markup, "quick_nav": "".join(links)}
+    return markup
 
 
 def sheet_url(campaign, sheet=None, fragment=False):
@@ -128,8 +126,8 @@ def form_sections(sheet):
             field = (*field[:-1], (sheet.get("dex", 10) - 10) // 2)
         fields[key] = number_field(sheet, *field)
     for key, label in NOTES:
-        fields[key] = (f'<label class="sheet-notes">{label}<textarea name="{key}" maxlength="2000">'
-                       f'{escape(sheet.get(key, ""))}</textarea></label>')
+        fields[key] = (f'<div class="sheet-notes"><span class="sheet-field-title">✦ {label}</span><textarea aria-label="{label}" name="{key}" maxlength="2000">'
+                       f'{escape(sheet.get(key, ""))}</textarea></div>')
     proficiency = 2 + (sheet.get("level", 1) - 1) // 4
     return {**fields, "basics": basics + number_field(sheet, *level),
             "abilities": abilities, "proficiency": f"+{proficiency}"}

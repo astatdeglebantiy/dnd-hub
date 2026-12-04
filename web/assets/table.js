@@ -1038,6 +1038,7 @@ function renderNotes(panel) {
       field.value = note[key];
       field.oninput = () => { note[key] = field.value; storeLayout(); };
     }
+    attachNoteEditor(card.querySelector("textarea"), expression => rollWorkspaceNote(expression));
     container.append(card);
   });
 }
@@ -1117,6 +1118,13 @@ function showRolls(rolls) {
   }
 }
 
+async function rollWorkspaceNote(expression, character = null) {
+  if (!ready || !state) throw new Error("Стол подключается. Повтори бросок чуть позже.");
+  const snapshot = await post("tokens", {kind: "roll", expression, character});
+  if (snapshot.scene === state?.scene) draw(snapshot);
+  return snapshot.rolls.at(-1).total;
+}
+
 byId("dice-form").onsubmit = async event => {
   event.preventDefault();
   if (!ready || !state) return;
@@ -1178,7 +1186,7 @@ function setupCharacterWindow(window) {
   }
   content.addEventListener("click", event => {
     const anchor = event.target.closest("a");
-    if (!anchor || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!anchor || anchor.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     load(anchor.href);
   });

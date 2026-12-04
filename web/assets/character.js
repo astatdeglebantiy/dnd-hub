@@ -50,25 +50,18 @@ function initCharacterForm(form) {
   };
 
   initSpellBook(form);
-  if (form.dataset.wizard === "false") {
-    const navigation = form.querySelector(".sheet-quick-nav");
-    navigation.hidden = false;
-    for (const button of navigation.querySelectorAll("button")) {
-      const section = form.querySelector('[data-sheet-group="' + button.dataset.jump + '"]');
-      const heading = section.querySelector("h2, legend, summary");
-      heading.tabIndex = -1;
-      button.onclick = () => {
-        const scroller = form.closest(".window-body") || form.closest(".character-drawer");
-        if (scroller) {
-          const scale = scroller.getBoundingClientRect().height / scroller.offsetHeight || 1;
-          const offset = (heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / scale;
-          scroller.scrollTop += offset - navigation.offsetHeight - 12;
-        } else {
-          heading.scrollIntoView({block: "start"});
-        }
-        heading.focus({preventScroll: true});
-      };
-    }
+  for (const field of form.querySelectorAll("textarea")) {
+    attachNoteEditor(field, async expression => {
+      const character = form.dataset.sheet || null;
+      if (typeof rollWorkspaceNote === "function") return rollWorkspaceNote(expression, character);
+      const response = await fetch(form.dataset.spellsUrl.replace(/spells$/, "tokens"), {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({kind: "roll", expression, character}),
+      });
+      const board = await response.json();
+      if (!response.ok) throw new Error(board.detail || "Бросок не выполнен.");
+      return board.rolls.at(-1).total;
+    });
   }
 
   if (form.dataset.wizard === "true") {
@@ -154,17 +147,36 @@ function initSpellBook(form) {
       const row = document.createElement("article");
       row.className = "spell-entry";
       const details = document.createElement("details");
-      details.append(element("summary", spell.name));
+      details.append(element("summary", "✦ " + spell.name));
       const tags = [spell.level ? spell.level + " круг" : "Заговор", spell.school, ...spell.classes].filter(Boolean);
       details.append(element("small", tags.join(" · ")));
       const properties = [
         ["Накладывание", spell.casting_time], ["Дистанция", spell.range],
         ["Компоненты", spell.components], ["Длительность", spell.duration],
-      ].filter(([, value]) => value).map(([label, value]) => label + " — " + value);
-      if (properties.length) details.append(element("p", properties.join(" · ")));
-      if (spell.description) details.append(element("p", spell.description));
+      ].filter(([, value]) => value);
+      if (properties.length) {
+        const metadata = document.createElement("dl");
+        metadata.className = "spell-properties";
+        for (const [label, value] of properties) {
+          const pair = document.createElement("div");
+          pair.append(element("dt", label), element("dd", value));
+          metadata.append(pair);
+        }
+        details.append(metadata);
+      }
+      if (spell.description) {
+        const description = element("p", "");
+        description.className = "spell-description";
+        noteInline(description, spell.description);
+        details.append(description);
+      }
       const credit = [spell.source, spell.license, spell.attribution].filter(Boolean).join(" · ");
-      if (credit) details.append(element("small", credit));
+      if (credit) {
+        const source = document.createElement("details");
+        source.className = "spell-source";
+        source.append(element("summary", "ⓘ Источник и лицензия"), element("small", credit));
+        details.append(source);
+      }
       const toggle = element("button", "");
       toggle.type = "button";
       function showToggle() {
