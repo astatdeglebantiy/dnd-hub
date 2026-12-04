@@ -3,57 +3,93 @@
       <h1>$title</h1>
       <p>D&amp;D 5e · 2014</p>
     </header>
-    <form class="character-sheet-form" data-sheet="$sheet_id" data-name="$actor" method="post" action="$action" data-wizard="$wizard">
+    <form class="character-sheet-form" data-sheet="$sheet_id" data-name="$actor" method="post" action="$action" data-wizard="$wizard" data-spells-url="$spell_url">
+      <nav class="sheet-quick-nav" aria-label="Разделы листа" hidden>$quick_nav</nav>
+      <input type="hidden" name="prepared_spells" value="$prepared">
       <nav class="sheet-steps" aria-label="Этапы создания" hidden>
         <button type="button" data-step="0">Персонаж</button>
         <button type="button" data-step="1">Характеристики и бой</button>
         <button type="button" data-step="2">Личность и особенности</button>
       </nav>
-      <fieldset class="sheet-identity" data-section>
-        <legend>Паспорт персонажа</legend>
+      <fieldset class="sheet-identity" data-section data-sheet-group="identity">
+        <legend>$icon_identity Паспорт персонажа</legend>
         <div class="sheet-fields">$basics</div>
       </fieldset>
       <fieldset class="sheet-play" data-section>
-        <legend>Характеристики и бой</legend>
+        <legend>$icon_combat Характеристики и бой</legend>
+        <div class="sheet-group sheet-vitals" data-sheet-group="combat">
+          <h2>$icon_combat Бой и здоровье</h2>
+          <div class="combat-fields">$ac $initiative $speed $hp $max_hp $temp_hp</div>
+          <button data-control="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
+          <p data-control="hp-status" role="status"></p>
+        </div>
         <div class="sheet-play-columns">
           <section class="sheet-column sheet-abilities" aria-label="Характеристики и навыки">
-            <div class="sheet-group">
-              <h2>Характеристики</h2>
+            <div class="sheet-group" data-sheet-group="abilities">
+              <h2>$icon_abilities Характеристики</h2>
               <div class="ability-fields">$abilities</div>
               <p class="sheet-proficiency">Бонус мастерства <output data-control="proficiency">$proficiency</output></p>
             </div>
-            <div class="sheet-group">
-              <h2>Спасброски и навыки</h2>
+            <div class="sheet-group" data-sheet-group="skills">
+              <h2>$icon_skills Спасброски и навыки</h2>
               $saves
               $skills
             </div>
           </section>
           <section class="sheet-column sheet-combat" aria-label="Бой и снаряжение">
-            <div class="sheet-group">
-              <h2>Бой и здоровье</h2>
-              <div class="combat-fields">$ac $initiative $speed</div>
-              <div class="combat-fields health-fields">$hp $max_hp $temp_hp</div>
-              <button data-control="suggest-hp" type="button" hidden>Рассчитать стартовые HP</button>
-              <p data-control="hp-status" role="status"></p>
-            </div>
-            <div class="sheet-group">
-              <h2>Атаки и магия</h2>
+            <div class="sheet-group" data-sheet-group="attacks">
+              <h2>$icon_attacks Атаки</h2>
               $attacks
-              $spells
             </div>
-            <div class="sheet-group">
-              <h2>Снаряжение</h2>
+            <div class="sheet-group" data-sheet-group="spells">
+              <h2>$icon_spells Заклинания</h2>
+              <button class="spell-open" type="button" hidden>Открыть книгу заклинаний</button>
+              $spells
+              <dialog class="spell-book" aria-label="Книга заклинаний">
+                <header>
+                  <h2>$icon_spells Книга заклинаний</h2>
+                  <button type="button" data-spells="close" aria-label="Закрыть" title="Закрыть">×</button>
+                </header>
+                <div class="spell-modes" role="group" aria-label="Списки заклинаний">
+                  <button type="button" data-spells="prepared" aria-pressed="true">Подготовленные</button>
+                  <button type="button" data-spells="all" aria-pressed="false">Все доступные</button>
+                </div>
+                <div class="spell-filters">
+                  <label>Название<input type="search" data-spells="search" placeholder="Поиск заклинания"></label>
+                  <label>Круг<select data-spells="level"><option value="">Любой</option><option value="0">Заговор</option></select></label>
+                  <label>Класс<select data-spells="class"><option value="">Все классы</option></select></label>
+                </div>
+                <div class="spell-results" data-spells="results"></div>
+                <footer>
+                  <p data-spells="status" role="status"></p>
+                  <label data-spells="import" hidden>Импорт каталога <input type="file" accept=".json,application/json"></label>
+                  <button type="button" data-spells="done">К листу</button>
+                </footer>
+              </dialog>
+            </div>
+            <div class="sheet-group" data-sheet-group="inventory">
+              <h2>$icon_inventory Снаряжение</h2>
               $inventory
             </div>
           </section>
         </div>
       </fieldset>
       <fieldset class="sheet-story" data-section>
-        <legend>Личность и особенности</legend>
-        <div class="sheet-group">$personality $features</div>
-        <div class="sheet-group">$notes</div>
-        <div class="sheet-group">
-          <details class="character-guide" open><summary>Автозаметки персонажа</summary><p>$guide</p></details>
+        <legend>$icon_personality Личность и особенности</legend>
+        <div class="sheet-group" data-sheet-group="personality">
+          <h2>$icon_personality Личность</h2>
+          $personality
+        </div>
+        <div class="sheet-group" data-sheet-group="features">
+          <h2>$icon_features Особенности</h2>
+          $features
+        </div>
+        <div class="sheet-group" data-sheet-group="notes">
+          <h2>$icon_notes Заметки</h2>
+          $notes
+        </div>
+        <div class="sheet-group" data-sheet-group="guide">
+          <details class="character-guide" open><summary>$icon_guide Автозаметки персонажа</summary><p>$guide</p></details>
         </div>
       </fieldset>
       <div class="sheet-actions">

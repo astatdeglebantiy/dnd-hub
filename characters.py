@@ -1,3 +1,4 @@
+import json
 from html import escape
 from uuid import UUID
 
@@ -7,6 +8,7 @@ from litestar.response import Redirect, Response
 
 from auth import HEADERS, render, require_origin
 from character_catalog import ANCESTRIES, BACKGROUNDS, CLASSES, FEATS, character_guide
+from spell_catalog import MAX_CATALOG_BYTES, normalize_catalog, prepared_ids
 from tables import identity
 from web_views import TEMPLATES
 
@@ -18,9 +20,35 @@ NUMBERS = (("level", "Уровень", 1, 20, 1), ("ac", "Класс доспе�
            ("hp", "Текущие HP", 0, 9999, 1), ("max_hp", "Максимум HP", 1, 9999, 1),
            ("temp_hp", "Временные HP", 0, 9999, 0))
 NOTES = (("saves", "Спасброски"), ("skills", "Навыки и владения"),
-         ("attacks", "Атаки"), ("spells", "Заклинания"), ("inventory", "Инвентарь"),
+         ("attacks", "Атаки"), ("spells", "Заметки о магии"), ("inventory", "Инвентарь"),
          ("personality", "Личность, идеалы, привязанности и слабости"),
          ("features", "Особенности и черты"), ("notes", "Заметки"))
+
+
+SHEET_SECTIONS = {
+    "identity": ("Паспорт", "M3 4h18v16H3z M7 8h4v4H7z M7 16h10 M14 8h3 M14 12h3"),
+    "abilities": ("Характеристики", "M12 2l9 5v10l-9 5-9-5V7z M12 2l6 15H6z M3 7l9 15 9-15"),
+    "skills": ("Спасброски и навыки", "M12 21s7-4 7-11V5l-7-3-7 3v5c0 7 7 11 7 11z M9 11l2 2 4-4"),
+    "combat": ("Бой и здоровье", "M12 20C3 15 2 10 5 7c2-2 5-2 7 1 2-3 5-3 7-1 3 3 2 8-7 13z M5 12h4l2-3 2 6 2-3h4"),
+    "attacks": ("Атаки", "M4 20l5-5m-3-3l6 6m-3-3L20 4l-1 6-7 7 M4 4l6 1 5 5m1 6 4 4"),
+    "spells": ("Заклинания", "M3 5c4-1 7 0 9 2 2-2 5-3 9-2v14c-4-1-7 0-9 2-2-2-5-3-9-2z M12 7v14 M7 9v5 M5 11h4 M15 10h3 M15 14h3"),
+    "inventory": ("Снаряжение", "M3 8l3-4h12l3 4v12H3z M3 8h18 M9 8v5h6V8"),
+    "personality": ("Личность", "M8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0z M4 20v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"),
+    "features": ("Особенности", "M12 2l2.6 6.4 6.9.6-5.3 4.5 1.6 6.8-5.8-3.6-5.8 3.6 1.6-6.8L2.5 9l6.9-.6z"),
+    "notes": ("Заметки", "M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5"),
+    "guide": ("Автозаметки", "M4 20l12-12 3 3L7 23z M6 3v6 M3 6h6 M19 2v4 M17 4h4"),
+}
+
+
+def section_icons():
+    markup = {}
+    links = []
+    for key, (label, path) in SHEET_SECTIONS.items():
+        icon = (f'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" '
+                f'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>')
+        markup[f"icon_{key}"] = icon
+        links.append(f'<button type="button" data-jump="{key}" aria-label="{label}" title="{label}">{icon}</button>')
+    return {**markup, "quick_nav": "".join(links)}
 
 
 def sheet_url(campaign, sheet=None, fragment=False):
@@ -56,6 +84,11 @@ def read_sheet(form):
         data["initiative"] = (data["dex"] - 10) // 2
     if data["hp"] > data["max_hp"]:
         raise ValueError("Текущие HP превышают максимум.")
+    if "prepared_spells" in form:
+        try:
+            data["prepared_spells"] = prepared_ids(json.loads(form["prepared_spells"]))
+        except (ValueError, RecursionError):
+            raise ValueError("Неверный список подготовленных заклинаний.") from None
     data["guide"] = character_guide(data)
     return data
 
@@ -130,10 +163,13 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
                             wizard="true" if sheet == "new" else "false",
                             sheet_id=escape(data.get("id", ""), quote=True),
                             actor=escape(data.get("name", ""), quote=True),
-                            guide=escape(data.get("guide") or character_guide(data)), **form_sections(data))
+                            guide=escape(data.get("guide") or character_guide(data)),
+                            spell_url=f"/tables/{campaign}/spells",
+                            prepared=escape(json.dumps(data.get("prepared_spells", [])), quote=True),
+                            **section_icons(), **form_sections(data))
 
 
-@post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=131072)
+@post("/tables/{campaign:uuid}/characters/{sheet:str}", request_max_body_size=512 * 1024)
 async def save_character(request: Request, campaign: UUID, sheet: str) -> Response:
     require_origin(request)
     account = identity(request)
@@ -145,3 +181,29 @@ async def save_character(request: Request, campaign: UUID, sheet: str) -> Respon
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
     return Redirect(sheet_url(campaign, saved["id"], request.query_params.get("fragment") == "1"), status_code=303, headers=HEADERS)
+
+
+@get("/tables/{campaign:uuid}/spells")
+async def list_spells(request: Request, campaign: UUID) -> Response:
+    account = identity(request)
+    try:
+        result = request.app.state.campaigns.spell_catalog(campaign, account)
+    except PermissionError:
+        raise HTTPException(status_code=404) from None
+    return Response(result, headers=HEADERS)
+
+
+@post("/tables/{campaign:uuid}/spells", request_max_body_size=MAX_CATALOG_BYTES, status_code=200)
+async def import_spells(request: Request, campaign: UUID) -> Response:
+    require_origin(request)
+    account = identity(request)
+    store = request.app.state.campaigns
+    try:
+        if not store.spell_catalog(campaign, account)["can_import"]:
+            raise PermissionError
+        result = store.spell_catalog(campaign, account, normalize_catalog(await request.body()))
+    except PermissionError:
+        raise HTTPException(status_code=403) from None
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return Response(result, headers=HEADERS)

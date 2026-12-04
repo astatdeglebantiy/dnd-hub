@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Salt Dice runtime data and local imports
+/data/
+/private-catalogs/

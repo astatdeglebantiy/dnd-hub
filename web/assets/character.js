@@ -49,6 +49,28 @@ function initCharacterForm(form) {
     status.textContent = "Использовано фиксированное здоровье за уровень. Черты и мультикласс учитываются вручную.";
   };
 
+  initSpellBook(form);
+  if (form.dataset.wizard === "false") {
+    const navigation = form.querySelector(".sheet-quick-nav");
+    navigation.hidden = false;
+    for (const button of navigation.querySelectorAll("button")) {
+      const section = form.querySelector('[data-sheet-group="' + button.dataset.jump + '"]');
+      const heading = section.querySelector("h2, legend, summary");
+      heading.tabIndex = -1;
+      button.onclick = () => {
+        const scroller = form.closest(".window-body") || form.closest(".character-drawer");
+        if (scroller) {
+          const scale = scroller.getBoundingClientRect().height / scroller.offsetHeight || 1;
+          const offset = (heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / scale;
+          scroller.scrollTop += offset - navigation.offsetHeight - 12;
+        } else {
+          heading.scrollIntoView({block: "start"});
+        }
+        heading.focus({preventScroll: true});
+      };
+    }
+  }
+
   if (form.dataset.wizard === "true") {
     let current = 0;
     function showStep(index) {
@@ -84,6 +106,169 @@ function initCharacterForm(form) {
     }, true);
     showStep(0);
   }
+}
+
+function initSpellBook(form) {
+  const book = form.querySelector(".spell-book");
+  const open = form.querySelector(".spell-open");
+  const field = form.elements.namedItem("prepared_spells");
+  const prepared = new Set(JSON.parse(field.value));
+  const control = name => book.querySelector('[data-spells="' + name + '"]');
+  const results = control("results");
+  const status = control("status");
+  const search = control("search");
+  const level = control("level");
+  const classes = control("class");
+  const importLabel = control("import");
+  const fileInput = importLabel.querySelector("input");
+  const pageSize = 60;
+  let shown = pageSize;
+  let spells = [];
+  let mode = prepared.size ? "prepared" : "all";
+  let loading = false;
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function updateCounts() {
+    open.textContent = "Книга заклинаний" + (prepared.size ? " · " + prepared.size : "");
+    control("prepared").textContent = "Подготовленные (" + prepared.size + ")";
+    control("all").textContent = "Все доступные (" + spells.length + ")";
+  }
+
+  function render() {
+    updateCounts();
+    for (const name of ["all", "prepared"]) control(name).setAttribute("aria-pressed", String(mode === name));
+    const query = search.value.trim().toLocaleLowerCase();
+    const found = spells.filter(spell =>
+      (mode === "all" || prepared.has(spell.id)) &&
+      (!classes.value || spell.classes.includes(classes.value)) &&
+      (level.value === "" || spell.level === Number(level.value)) &&
+      spell.name.toLocaleLowerCase().includes(query)
+    );
+    const items = document.createDocumentFragment();
+    for (const spell of found.slice(0, shown)) {
+      const row = document.createElement("article");
+      row.className = "spell-entry";
+      const details = document.createElement("details");
+      details.append(element("summary", spell.name));
+      const tags = [spell.level ? spell.level + " круг" : "Заговор", spell.school, ...spell.classes].filter(Boolean);
+      details.append(element("small", tags.join(" · ")));
+      const properties = [
+        ["Накладывание", spell.casting_time], ["Дистанция", spell.range],
+        ["Компоненты", spell.components], ["Длительность", spell.duration],
+      ].filter(([, value]) => value).map(([label, value]) => label + " — " + value);
+      if (properties.length) details.append(element("p", properties.join(" · ")));
+      if (spell.description) details.append(element("p", spell.description));
+      const credit = [spell.source, spell.license, spell.attribution].filter(Boolean).join(" · ");
+      if (credit) details.append(element("small", credit));
+      const toggle = element("button", "");
+      toggle.type = "button";
+      function showToggle() {
+        const selected = prepared.has(spell.id);
+        toggle.textContent = selected ? "Снять" : "Подготовить";
+        toggle.setAttribute("aria-label", toggle.textContent + " — " + spell.name);
+        toggle.setAttribute("aria-pressed", String(selected));
+      }
+      showToggle();
+      toggle.onclick = () => {
+        if (prepared.has(spell.id)) prepared.delete(spell.id);
+        else prepared.add(spell.id);
+        field.value = JSON.stringify([...prepared]);
+        open.textContent = "Книга заклинаний" + (prepared.size ? " · " + prepared.size : "");
+        control("prepared").textContent = "Подготовленные (" + prepared.size + ")";
+        if (mode === "prepared") {
+          render();
+          (results.querySelector("button") || control("prepared")).focus();
+        } else showToggle();
+        status.textContent = "Выбор применится при сохранении листа.";
+      };
+      row.append(details, toggle);
+      items.append(row);
+    }
+    if (!found.length && !loading) {
+      const message = !spells.length ? "Каталог кампании пока пуст."
+        : mode === "prepared" && !prepared.size ? "Подготовь заклинания во вкладке «Все доступные»."
+        : "По этим фильтрам ничего не найдено.";
+      items.append(element("p", message));
+    }
+    if (shown < found.length) {
+      const more = element("button", "Показать ещё");
+      more.type = "button";
+      more.onclick = () => {
+        const nextIndex = shown;
+        shown += pageSize;
+        render();
+        results.querySelectorAll("summary")[nextIndex]?.focus();
+      };
+      items.append(more);
+    }
+    results.replaceChildren(items);
+  }
+
+  async function loadCatalog(file) {
+    loading = true;
+    fileInput.disabled = true;
+    status.textContent = file ? "Импорт каталога…" : "Загрузка каталога…";
+    try {
+      const response = await fetch(form.dataset.spellsUrl, file ? {
+        method: "POST", body: file, headers: {"Content-Type": "application/json"},
+      } : {});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Не удалось загрузить каталог.");
+      spells = data.spells.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "ru"));
+      const selectedClass = classes.value;
+      const names = [...new Set(spells.flatMap(spell => spell.classes))].sort((a, b) => a.localeCompare(b, "ru"));
+      classes.replaceChildren(new Option("Все классы", ""), ...names.map(name => new Option(name, name)));
+      if (names.includes(selectedClass)) classes.value = selectedClass;
+      importLabel.hidden = !data.can_import;
+      if (file) mode = "all";
+      shown = pageSize;
+      status.textContent = file ? "Каталог обновлён." : "";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      loading = false;
+      fileInput.disabled = false;
+      render();
+    }
+  }
+
+  for (let n = 1; n <= 9; n++) level.add(new Option(String(n), String(n)));
+  function resetResults() {
+    shown = pageSize;
+    render();
+    results.scrollTop = 0;
+  }
+  for (const name of ["all", "prepared"]) {
+    control(name).onclick = () => {
+      mode = name;
+      resetResults();
+    };
+  }
+  search.oninput = level.onchange = classes.onchange = resetResults;
+  book.addEventListener("keydown", event => {
+    event.stopPropagation();
+    if (event.key === "Enter" && event.target.matches("input[type=search]")) event.preventDefault();
+  });
+  open.hidden = false;
+  open.onclick = () => {
+    book.showModal();
+    search.focus();
+    loadCatalog();
+  };
+  control("close").onclick = control("done").onclick = () => book.close();
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) status.textContent = "Размер файла превышает 2 МиБ.";
+    else await loadCatalog(file);
+    fileInput.value = "";
+  };
+  render();
 }
 
 const standaloneCharacterForm = document.querySelector(".character-sheet-form");

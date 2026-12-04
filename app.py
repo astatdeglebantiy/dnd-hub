@@ -19,7 +19,7 @@ from auth_providers import auth_origin
 from auth_store import AuthStore
 from campaign_store import CampaignStore
 from tables import tables_router
-from characters import character_list, character_sheet, save_character
+from characters import character_list, character_sheet, import_spells, list_spells, save_character
 from web_views import WEB, ui_asset
 
 
@@ -75,7 +75,7 @@ def create_app(data_dir: Path | None = None) -> Litestar:
         path="/assets", directories=[WEB / "assets"],
         cache_control=CacheControlHeader(no_cache=True),
     )
-    return Litestar(route_handlers=[home, health, auth_router, tables_router, character_list, character_sheet, save_character, ui_asset, assets], lifespan=[lifespan],
+    return Litestar(route_handlers=[home, health, auth_router, tables_router, character_list, character_sheet, save_character, list_spells, import_spells, ui_asset, assets], lifespan=[lifespan],
                     exception_handlers={500: report_error})
 
 

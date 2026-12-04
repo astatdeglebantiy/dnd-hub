@@ -12,6 +12,8 @@ from uuid import UUID, uuid4
 import lmdb
 from PIL import Image
 
+from spell_catalog import MAX_CATALOG_BYTES, MAX_SPELLS, spell_key
+
 
 @dataclass(frozen=True)
 class Campaign:
@@ -428,6 +430,22 @@ class CampaignStore:
             tx.put(key, payload)
             return layout
 
+    def spell_catalog(self, campaign, account, imported=None):
+        key = spell_key(campaign)
+        with self._environment.begin(write=imported is not None) as tx:
+            role = tx.get(self.member_key(account, campaign))
+            if role is None or (imported is not None and role != b"gm"):
+                raise PermissionError
+            catalog = json.loads(tx.get(key) or b"{}")
+            if imported is not None:
+                updated = {**catalog, **imported}
+                payload = json.dumps(updated, ensure_ascii=False, separators=(",", ":")).encode()
+                if len(updated) > MAX_SPELLS or len(payload) > MAX_CATALOG_BYTES:
+                    raise ValueError("Достигнут лимит каталога кампании (2000 записей или 2 МиБ).")
+                tx.put(key, payload)
+                catalog = updated
+            return {"spells": list(catalog.values()), "can_import": role == b"gm"}
+
     def characters(self, campaign, account, *, sheet=None, data=None):
         with self._environment.begin(write=data is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
@@ -450,6 +468,14 @@ class CampaignStore:
                 owner = allowed[sheet]["owner"]
             if data is None:
                 return allowed[sheet]
+            if "prepared_spells" in data:
+                selected = data["prepared_spells"]
+                if selected:
+                    catalog = json.loads(tx.get(spell_key(campaign)) or b"{}")
+                    if any(item not in catalog for item in selected):
+                        raise ValueError("Подготовленное заклинание отсутствует в каталоге кампании.")
+            else:
+                data = {**data, "prepared_spells": sheets.get(sheet, {}).get("prepared_spells", [])}
             record = {**data, "id": sheet, "owner": owner, "edition": "dnd-5e-2014"}
             sheets[sheet] = record
             tx.put(key, json.dumps(sheets, ensure_ascii=False).encode())

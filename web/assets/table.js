@@ -969,6 +969,7 @@ document.addEventListener("keydown", event => {
 document.addEventListener("keyup", event => { if (event.code === "Space") heldSpace = false; });
 window.addEventListener("blur", () => { heldSpace = false; });
 workspaceScroll.addEventListener("wheel", event => {
+  if (event.target.closest(".spell-book")) return;
   if (!event.ctrlKey && !event.metaKey && event.target.closest(".workspace-window")) return;
   event.preventDefault();
   event.stopPropagation();
