@@ -108,11 +108,25 @@ def text_field(sheet, key, label):
             f'{required}{source}></label>{catalog}')
 
 
+ABILITY_ICONS = {
+    "str": "M4 20l5-5m-3-3l6 6m-3-3L20 4l-1 6-7 7",
+    "dex": "M13 2L5 14h6l-1 8 9-12h-6z",
+    "con": "M12 20C4 15 2 10 6 7c2-2 4-2 6 1 2-3 4-3 6-1 4 3 2 8-6 13z",
+    "int": "M3 5c4-1 7 0 9 2 2-2 5-3 9-2v14c-4-1-7 0-9 2-2-2-5-3-9-2zM12 7v14",
+    "wis": "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0z",
+    "cha": "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+}
+
+
 def number_field(sheet, key, label, low, high, default):
     value = sheet.get(key, default)
     modifier = ((value - 10) // 2) if (key, label) in ABILITIES else None
     output = f'<output data-ability="{key}">{modifier:+d}</output>' if modifier is not None else ""
-    return (f'<label><span>{label} {output}</span><input type="number" name="{key}" '
+    icon = (
+        f'<svg class="ability-icon" viewBox="0 0 24 24" aria-hidden="true">'
+        f'<path d="{ABILITY_ICONS[key]}"/></svg>' if key in ABILITY_ICONS else ""
+    )
+    return (f'<label><span>{icon}{label} {output}</span><input type="number" name="{key}" '
             f'min="{low}" max="{high}" value="{value}" required></label>')
 
 
@@ -168,6 +182,8 @@ async def character_list(request: Request, campaign: UUID) -> Response:
     rows = []
     for item in sheets:
         facts = [item.get("class", ""), f'{item.get("level", 1)} ур.']
+        if item["owner"] != str(account):
+            facts.append("Лист игрока")
         meta = escape(" · ".join(value for value in facts if value))
         rows.append(
             f'<li><a class="character-roster-link" href="{sheet_url(campaign, item["id"], fragment)}">'
@@ -206,13 +222,21 @@ async def character_sheet(request: Request, campaign: UUID, sheet: str) -> Respo
 async def save_character(request: Request, campaign: UUID, sheet: str) -> Response:
     require_origin(request)
     account = identity(request)
+    autosave = request.query_params.get("autosave") == "1"
     try:
         data = read_sheet(await request.form())
-        saved = request.app.state.campaigns.characters(campaign, account, sheet=sheet, data=data)
+        if autosave:
+            keys = set(request.query_params.get("fields", "").split(","))
+            if sheet == "new" or not keys <= data.keys():
+                raise ValueError("Неверные поля автосохранения.")
+            data = {key: data[key] for key in keys}
+        saved = request.app.state.campaigns.characters(campaign, account, sheet=sheet, data=data, partial=autosave)
     except (PermissionError, KeyError):
         raise HTTPException(status_code=404) from None
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
+    if autosave:
+        return Response({"name": saved["name"]}, status_code=200, headers=HEADERS)
     return Redirect(sheet_url(campaign, saved["id"], request.query_params.get("fragment") == "1"), status_code=303, headers=HEADERS)
 
 

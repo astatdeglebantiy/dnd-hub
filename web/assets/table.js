@@ -597,12 +597,18 @@ function paintWorkspace() {
 
 let queuedLayout = "";
 let confirmedLayout = "";
-let savingLayout = false;
+let savingLayout;
 let saveTimer;
 let workspaceHydrating = true;
 
 function layoutStatus(state, label) {
   const button = byId("workspace-save");
+  if (state === "ok" || state === "idle") {
+    if (workspace.querySelector('.character-sheet-form[data-dirty="true"]')) {
+      state = "waiting";
+      label = "Есть несохранённые изменения листа";
+    }
+  }
   button.dataset.state = state;
   button.title = label + ". Нажми, чтобы сохранить сейчас";
   button.setAttribute("aria-label", button.title);
@@ -610,12 +616,18 @@ function layoutStatus(state, label) {
 
 async function flushWorkspace(keepalive = false) {
   clearTimeout(saveTimer);
-  if (!queuedLayout || queuedLayout === confirmedLayout || savingLayout) return;
+  if (savingLayout) {
+    await savingLayout;
+    if (!keepalive && queuedLayout !== confirmedLayout) return flushWorkspace();
+    return;
+  }
+  if (!queuedLayout || queuedLayout === confirmedLayout) return;
   const sent = queuedLayout;
   if (keepalive && new Blob([sent]).size > 60 * 1024) return;
-  savingLayout = true;
+  let finishSaving;
+  savingLayout = new Promise(resolve => { finishSaving = resolve; });
   let acknowledged = false;
-  layoutStatus("busy", "Сохраняю окна и заметки на сервере");
+  layoutStatus("busy", "Сохраняю рабочее пространство");
   try {
     const response = await fetch(path + "/workspace", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: sent, keepalive,
@@ -629,7 +641,8 @@ async function flushWorkspace(keepalive = false) {
   } catch {
     layoutStatus("error", "Сервер не подтвердил сохранение. Изменения остались в браузере");
   } finally {
-    savingLayout = false;
+    savingLayout = null;
+    finishSaving();
     if (acknowledged && queuedLayout !== sent && !keepalive) scheduleWorkspaceSave();
   }
 }
@@ -641,9 +654,17 @@ function scheduleWorkspaceSave() {
   saveTimer = setTimeout(() => flushWorkspace(), 850);
 }
 
-byId("workspace-save").onclick = () => {
+function saveSheets(keepalive = false) {
+  return Promise.all([...workspace.querySelectorAll(".character-drawer")]
+    .map(panel => panel.saveSheet?.(keepalive)));
+}
+
+byId("workspace-save").onclick = async () => {
   storeLayout();
-  flushWorkspace();
+  await Promise.all([flushWorkspace(), saveSheets()]);
+  if (workspace.querySelector('[data-dirty="true"]')) {
+    layoutStatus("error", "У одного или нескольких листов есть несохранённые изменения");
+  }
 };
 
 function storeLayout() {
@@ -1006,6 +1027,17 @@ function positionNewWindow(panel) {
   panel.style.top = (offset - workspaceCamera.y) / workspaceCamera.scale + "px";
 }
 
+function noteDelete(label, remove) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "delete-note";
+  button.textContent = "×";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.onclick = () => { if (confirm(label + "?")) remove(); };
+  return button;
+}
+
 function renderNotes(panel) {
   const records = noteWindows.get(panel.dataset.window);
   const container = panel.querySelector(".notes-content");
@@ -1019,7 +1051,11 @@ function renderNotes(panel) {
     renderNotes(panel);
     container.querySelector(".note-card:last-child input").focus();
   };
-  container.append(add);
+  container.append(add, noteDelete("Удалить набор заметок", () => {
+    noteWindows.delete(panel.dataset.window);
+    showNotesIndex(panel);
+    storeLayout();
+  }));
   function move(from, to) {
     if (from === to || to < 0 || to >= records.length) return;
     records.splice(to, 0, records.splice(from, 1)[0]);
@@ -1032,6 +1068,11 @@ function renderNotes(panel) {
     card.className = "note-card";
     card.innerHTML = '<div class="note-toolbar"><button type="button" draggable="true" title="Перетащи заметку" aria-label="Перетащить заметку">⠿</button><button type="button" aria-label="Выше">↑</button><button type="button" aria-label="Ниже">↓</button></div><input aria-label="Название заметки" placeholder="Название"><textarea aria-label="Текст заметки" maxlength="16000"></textarea>';
     const [handle, up, down] = card.querySelectorAll("button");
+    card.querySelector(".note-toolbar").append(noteDelete("Удалить заметку", () => {
+      records.splice(index, 1);
+      storeLayout();
+      renderNotes(panel);
+    }));
     handle.ondragstart = event => { dragged = index; event.dataTransfer.setData("text/plain", String(index)); };
     handle.ondragend = () => { dragged = null; };
     card.ondragover = event => { if (dragged !== null) event.preventDefault(); };
@@ -1065,19 +1106,27 @@ function showNotesIndex(panel) {
   };
   container.append(heading, create);
   for (const [id, records] of noteWindows) {
-    if (id === panel.dataset.window || !records.length) continue;
+    if (id === panel.dataset.window) continue;
     const saved = [...workspace.querySelectorAll(".notes-window")].find(item => item.dataset.window === id);
     if (!saved) continue;
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = saved.dataset.customTitle || records[0].title || "Набор заметок";
+    button.textContent = saved.dataset.customTitle || records[0]?.title || "Набор заметок";
     button.onclick = () => {
       setWorkspaceWindow(panel, false);
       if (!noteWindows.get(panel.dataset.window)?.length) panel.remove();
       renderNotes(saved);
       setWorkspaceWindow(saved, true);
     };
-    container.append(button);
+    const row = document.createElement("div");
+    row.className = "note-set-row";
+    row.append(button, noteDelete("Удалить набор «" + button.textContent + "»", () => {
+      noteWindows.delete(id);
+      showNotesIndex(saved);
+      showNotesIndex(panel);
+      storeLayout();
+    }));
+    container.append(row);
   }
 }
 
@@ -1155,6 +1204,73 @@ function setupCharacterWindow(window) {
   const content = window.querySelector(".character-pane-content");
   const status = window.querySelector(".character-pane-status");
   let currentRequest;
+  let sheetTimer;
+  let pendingSave;
+  function draftKey(form) {
+    return workspaceKey + ":draft:" + window.dataset.window + ":" + form.dataset.sheet;
+  }
+
+  async function saveSheet(keepalive = false) {
+    clearTimeout(sheetTimer);
+    if (pendingSave) await pendingSave;
+    const form = content.querySelector('.character-sheet-form[data-dirty="true"]');
+    if (!form) return true;
+    if (!form.checkValidity()) {
+      status.textContent = "Проверь поля листа, чтобы сохранить изменения.";
+      layoutStatus("error", "Проверь поля листа");
+      return false;
+    }
+    const body = new URLSearchParams(new FormData(form)).toString();
+    if (keepalive && new Blob([body]).size > 48 * 1024) return false;
+    const url = new URL(form.action);
+    url.searchParams.set("autosave", "1");
+    url.searchParams.set("fields", form.changedFields(body).join(","));
+    pendingSave = (async () => {
+      status.textContent = "Сохраняю лист…";
+      layoutStatus("busy", "Сохраняю лист");
+      try {
+        const response = await fetch(url, {method:"POST", body, keepalive,
+          headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"}});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Не удалось сохранить лист.");
+        form.dataset.name = data.name;
+        content.querySelector(".sheet-heading h1").lastChild.textContent = " " + data.name;
+        window.dataset.suggestedTitle = data.name;
+        updateWindowTitle(window);
+        if (actorWindow === window) focusSheet();
+        form.markSaved(body);
+        if (queuedLayout === confirmedLayout && !savingLayout) layoutStatus("ok", "Рабочее пространство сохранено");
+        status.textContent = "";
+        return form.dataset.dirty !== "true";
+      } catch (error) {
+        status.textContent = error.message;
+        layoutStatus("error", "Не удалось сохранить лист");
+        return false;
+      } finally {
+        pendingSave = null;
+      }
+    })();
+    return pendingSave;
+  }
+  content.addEventListener("sheetchange", event => {
+    clearTimeout(sheetTimer);
+    const form = event.target;
+    const body = new URLSearchParams(new FormData(form)).toString();
+    const changes = form.changedFields(body);
+    try {
+      const key = draftKey(form);
+      if (changes.length) {
+        sessionStorage.setItem(key, JSON.stringify([...new URLSearchParams(body)].filter(([name]) => changes.includes(name))));
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {}
+    if (changes.length) {
+      layoutStatus("waiting", "Есть несохранённые изменения листа");
+      sheetTimer = setTimeout(() => saveSheet(), 850);
+    }
+  });
+  window.saveSheet = saveSheet;
   function focusSheet() {
     selectRollActor(window);
   }
@@ -1179,8 +1295,18 @@ function setupCharacterWindow(window) {
       content.innerHTML = markup;
       window.dataset.characterUrl = response.url;
       const form = content.querySelector(".character-sheet-form");
-      if (form) initCharacterForm(form);
-      window.dataset.suggestedTitle = form?.dataset.name || "Персонажи";
+      if (form) {
+        const snapshot = new URLSearchParams(new FormData(form)).toString();
+        try {
+          const draft = JSON.parse(sessionStorage.getItem(draftKey(form)) || "[]");
+          for (const [name, value] of draft) {
+            const field = form.elements.namedItem(name);
+            if (field) field.value = value;
+          }
+        } catch {}
+        initCharacterForm(form, snapshot);
+      }
+      window.dataset.suggestedTitle = form?.elements.namedItem("name").value || "Персонажи";
       updateWindowTitle(window);
       storeLayout();
       if (actorWindow === window) focusSheet();
@@ -1189,16 +1315,19 @@ function setupCharacterWindow(window) {
       if (!request.signal.aborted) status.textContent = error.message;
     }
   }
-  content.addEventListener("click", event => {
+  content.addEventListener("click", async event => {
     const anchor = event.target.closest("a");
     if (!anchor || anchor.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (content.querySelector('[data-dirty="true"]') &&
-        !confirm("Вернуться к списку и оставить изменения листа несохранёнными?")) return;
+    if (!await saveSheet()) return;
     load(anchor.href);
   });
   content.addEventListener("submit", async event => {
     event.preventDefault();
+    if (event.target.dataset.wizard === "false") {
+      await saveSheet();
+      return;
+    }
     const button = event.submitter;
     if (button) button.disabled = true;
     try {
@@ -1213,7 +1342,9 @@ function setupCharacterWindow(window) {
 }
 
 setupCharacterWindow(characterDrawer);
-closeWithConfirmation(byId("characters-close"), () => setWorkspaceWindow(characterDrawer, false));
+closeWithConfirmation(byId("characters-close"), async () => {
+  if (await characterDrawer.saveSheet()) setWorkspaceWindow(characterDrawer, false);
+});
 function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   const panel = document.createElement("section");
   panel.className = "workspace-window character-drawer extra-sheet-window";
@@ -1223,7 +1354,8 @@ function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), () => {
+  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), async () => {
+    if (!await panel.saveSheet()) return;
     if (actorWindow === panel) selectRollActor(null);
     panel.remove();
     arrangeDockedWindows();
@@ -1292,4 +1424,23 @@ for (const launcher of document.querySelectorAll("[data-launch]")) {
 }
 
 restoreWorkspace(workspace.dataset.account);
-window.addEventListener("pagehide", () => flushWorkspace(true));
+document.querySelector(".table-back").addEventListener("click", async event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const anchor = event.currentTarget;
+  const results = await saveSheets();
+  if (results.some(result => result === false)) {
+    layoutStatus("error", "Проверь несохранённые листы");
+    return;
+  }
+  await flushWorkspace();
+  if (queuedLayout !== confirmedLayout) {
+    layoutStatus("error", "Сохрани окна и заметки перед выходом");
+    return;
+  }
+  location.href = anchor.href;
+});
+window.addEventListener("pagehide", () => {
+  saveSheets(true);
+  flushWorkspace(true);
+});

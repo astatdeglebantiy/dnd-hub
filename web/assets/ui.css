@@ -1,0 +1,74 @@
+/* Shared Salt Dice controls. Layout rules belong in the page stylesheets. */
+:root {
+  --ui-surface: #211c19;
+  --ui-field: #191614;
+  --ui-border: #69564a;
+  --ui-highlight: #d2a577;
+  --ui-hover: #352922;
+  --ui-radius: .45rem;
+}
+
+:is(.auth-panel, .table-page .window-body, .table-page .map-controls)
+  :is(button, select, input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea) {
+  border-radius: var(--ui-radius);
+}
+:where(.auth-panel, .table-page) :is(select, input[type=file]) {
+  min-width: 0;
+  max-width: 100%;
+  padding: .36rem .55rem;
+  color: var(--light);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-border);
+  font: inherit;
+}
+:where(.auth-panel, .table-page) ::file-selector-button {
+  padding: .3rem .55rem;
+  margin-inline-end: .55rem;
+  font: inherit;
+  color: var(--light);
+  background: var(--ui-hover);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  cursor: pointer;
+}
+:where(.auth-panel, .table-page) :is(summary, select, button, a):focus-visible {
+  outline: 2px solid var(--ui-highlight);
+  outline-offset: 2px;
+}
+
+.ability-fields label > span { display: flex; align-items: center; flex-wrap: wrap; gap: .28rem; }
+.ability-icon {
+  width: 1.1rem; height: 1.1rem; flex: none;
+  color: var(--ui-highlight); fill: none; stroke: currentColor;
+  stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.ability-fields output { margin-inline-start: auto; }
+.character-sheet-form .sheet-derived {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: .65rem .85rem;
+  background: var(--ui-surface);
+  display: grid;
+  gap: .65rem;
+}
+.sheet-derived select { width: min(100%, 18rem); }
+.sheet-derived > div > div { padding-block: .25rem; border-bottom: 1px solid #6c55434d; }
+.sheet-derived strong { font-variant-numeric: tabular-nums; color: var(--ui-highlight); }
+
+.table-page .settings-window #table-panel { background: var(--ui-surface); padding: .65rem; }
+.table-page #table-panel .map-setting { margin: 0 0 .5rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+.map-setting > summary { cursor: pointer; padding: .5rem .7rem; color: var(--light); }
+.map-setting > summary:hover, .map-setting[open] > summary { background: var(--ui-hover); border-radius: calc(var(--ui-radius) - 1px); }
+.map-setting-body { padding: .25rem .7rem .7rem; }
+.table-page #table-panel .map-setting-body :is(select, input:not([type=checkbox]), button) { border-radius: var(--ui-radius); }
+.map-setting-body :is(input:not([type=checkbox]), select) { width: 100%; }
+.table-page #table-panel .map-setting-body #grid { display: grid; gap: .45rem; }
+.map-grid-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; line-height: 1.2; }
+.map-grid-fields input, .map-grid-fields select { margin-top: .25rem; }
+.map-setting-body .fog-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.table-page #table-panel .map-setting-body :is(.piece-inspector, .fog-tools)::after { display: none; }
+
+.note-set-row { display: flex; align-items: stretch; gap: .4rem; }
+.note-set-row > button:first-child { flex: 1; overflow-wrap: anywhere; }
+.table-page .notes-content .delete-note { width: auto; min-width: 2rem; color: #efb6a7; }
+.table-page .notes-content .delete-note:hover { background: #43302b; }

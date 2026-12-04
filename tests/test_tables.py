@@ -281,6 +281,18 @@ class TableTest(TestCase):
             self.assertIn(f'href="{sheet}?fragment=1"', fragment.text)
             self.assertIn('class="character-roster-create"', fragment.text)
             self.assertIn("1 ур.", fragment.text)
+            self.assertIn("Лист игрока", fragment.text)
+            self.assertEqual(client.get(sheet).text.count('class="ability-icon"'), 6)
+            hp_save = client.post(sheet + "?autosave=1&fields=hp",
+                                  data={"name": "Мира", "hp": "7", "max_hp": "12"}, headers=headers)
+            self.assertEqual(hp_save.status_code, 200)
+            self.assertEqual(hp_save.json(), {"name": "Мира"})
+            name_save = client.post(sheet + "?autosave=1&fields=name",
+                                    data={"name": "Мирра", "hp": "8", "max_hp": "12"}, headers=headers)
+            self.assertEqual(name_save.status_code, 200)
+            self.assertIn('name="hp" min="0" max="9999" value="7"', client.get(sheet).text)
+            self.assertEqual(state.campaigns.characters(campaign, player)[0]["name"], "Мирра")
+
             self.assertEqual(client.post(sheet, data={"name": "Мира", "max_hp": "12", "hp": "13"},
                                          headers=headers).status_code, 400)
 

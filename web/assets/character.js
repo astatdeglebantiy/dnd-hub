@@ -1,5 +1,5 @@
 let characterFormId = 0;
-function initCharacterForm(form) {
+function initCharacterForm(form, savedSnapshot) {
   const suffix = ++characterFormId;
   for (const input of form.querySelectorAll("input[list]")) {
     const source = form.querySelector("#" + input.getAttribute("list"));
@@ -67,15 +67,26 @@ function initCharacterForm(form) {
   if (form.dataset.wizard !== "true") {
     const status = form.querySelector("[data-save-status]");
     const snapshot = () => new URLSearchParams(new FormData(form)).toString();
-    const original = snapshot();
+    let original = savedSnapshot ?? snapshot();
+    form.changedFields = body => {
+      const previous = new URLSearchParams(original);
+      return [...new URLSearchParams(body)].filter(([key, value]) => previous.get(key) !== value)
+        .map(([key]) => key);
+    };
+    form.markSaved = body => {
+      original = body;
+      update();
+    };
     const update = () => {
       const dirty = snapshot() !== original;
       form.dataset.dirty = String(dirty);
       status.textContent = dirty ? "Есть изменения" : "";
+      form.dispatchEvent(new Event("sheetchange", {bubbles:true}));
     };
     form.addEventListener("input", update);
     form.addEventListener("change", update);
     form.addEventListener("click", update);
+    update();
     form.addEventListener("keydown", event => {
       if ((event.ctrlKey || event.metaKey) && event.code === "KeyS") {
         event.preventDefault();

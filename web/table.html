@@ -8,6 +8,7 @@
   <script src="/assets/character.js" defer></script>
 <script src="/assets/table.js" defer></script>
   <link rel="icon" href="/assets/salt-dice-logo.webp" type="image/webp">
+<link rel="stylesheet" href="/assets/ui.css">
 </head>
 <body><main class="table-page">
 <header class="table-header">
@@ -67,6 +68,7 @@
 <section id="settings-window" class="workspace-window settings-window" data-window="settings" hidden>
 <header class="window-title"><strong>Настройки карты</strong><button id="settings-close" class="window-icon window-close" type="button" aria-label="Закрыть окно" title="Закрыть окно">×</button></header>
 <aside id="table-panel">
+<details class="map-setting" open><summary>Фишки</summary><div class="map-setting-body">
 <label for="tokens">Фишка для перемещения</label><select id="tokens"><option value="">Выбрать фишку</option></select>
 <section class="piece-inspector" aria-label="Выбранная фишка">
   <strong id="piece-name">Выбранная фишка</strong>
@@ -79,13 +81,19 @@
     <button id="remove" type="button">Удалить фишку</button>
   </div>
 </section>
-<p>Твой ID для назначения фишек <code id="account"></code></p>
-<section id="workshop" $gm><h2>Мастерская</h2>
-<details><summary>Карта и сетка</summary>
+
+</div></details>
+<section id="workshop" $gm>
+<details class="map-setting" open><summary>Карта и сетка</summary><div class="map-setting-body">
 <label for="map">Изображение или видео карты</label><input id="map" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm">
+
+<form id="grid"><div class="map-grid-fields"><label for="columns">Столбцы<input id="columns" required type="number" min="1" max="64"></label>
+<label for="rows">Строки<input id="rows" required type="number" min="1" max="64"></label><label for="divisions">Деление клетки
+<select id="divisions"><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select></label></div>
+<button>Применить сетку</button></form></div></details>
+<details class="map-setting"><summary>Туман войны</summary><div class="map-setting-body">
 <section class="fog-tools">
-  <h3>Туман войны</h3>
-  <p>Выбери инструмент и нажимай на клетки. Штриховка показывает, что скрыто от игроков.</p>
+  <p>Выбери «Скрывать» или «Открывать», затем нажимай на клетки карты. Затемнённые области скрыты от игроков.</p>
   <div class="fog-actions">
     <button type="button" data-fog="hide">Скрывать клетки</button>
     <button type="button" data-fog="reveal">Открывать клетки</button>
@@ -93,30 +101,31 @@
     <button type="button" data-fog="clear">Открыть всю карту</button>
   </div>
 </section>
-<form id="grid"><label for="columns">Столбцы</label><input id="columns" required type="number" min="1" max="64">
-<label for="rows">Строки</label><input id="rows" required type="number" min="1" max="64"><label for="divisions">Деление клетки</label>
-<select id="divisions"><option>1</option><option>2</option><option>3</option><option>4</option><option>8</option></select>
-<button>Применить сетку</button></form></details>
+</div></details>
+<details class="map-setting"><summary>Добавить фишку</summary><div class="map-setting-body">
 <form id="place"><label for="name">Название фишки</label><input id="name" maxlength="50" required>
 <label for="owner">ID игрока (пусто — фишка мастера)</label><input id="owner">
 <label for="size">Размер в клетках</label><input id="size" type="number" min="0.125" max="8" step="any" value="1" required>
 <label><input id="sticker" type="checkbox"> Стикер</label>
-<button>Выбрать клетку для размещения</button></form>
+<button>Выбрать клетку для размещения</button></form></div></details>
 <div id="master-tools" $master>
-<form id="scene-form">
+<details class="map-setting"><summary>Сцены</summary><div class="map-setting-body"><form id="scene-form">
 <label for="scene-name">Название сцены</label><input id="scene-name" maxlength="80" required>
 <label for="scene-access">Доступ к сцене</label>
 <select id="scene-access"><option value="all">Все игроки</option><option value="team">Мастер и помощники</option><option value="master">Только мастер</option></select>
 <button value="new">Создать сцену</button><button value="edit">Изменить текущую</button>
 </form>
-<form id="assistant-role">
+</div></details>
+<details class="map-setting"><summary>Участники</summary><div class="map-setting-body"><form id="assistant-role">
 <label for="assistant-id">ID участника для смены роли</label><input id="assistant-id" required>
 <button value="grant">Назначить помощником</button>
 <button value="revoke">Вернуть роль игрока</button>
 </form>
-<button id="invite">Пригласить игрока</button><output id="code"></output>
+<button id="invite">Пригласить игрока</button><output id="code"></output></div></details>
 </div>
-</section></aside></section>
+</section>
+<details class="map-setting"><summary>Мой ID</summary><div class="map-setting-body"><code id="account"></code></div></details>
+</aside></section>
 <section id="notes-window" class="workspace-window notes-window" data-window="notes" hidden>
   <header class="window-title"><strong>Личные заметки</strong><button id="notes-close" class="window-icon window-close" type="button" aria-label="Закрыть окно" title="Закрыть окно">×</button></header>
   <div class="notes-content"></div>

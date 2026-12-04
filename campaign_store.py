@@ -448,7 +448,7 @@ class CampaignStore:
                 catalog = updated
             return {"spells": list({**STARTER_SPELLS, **catalog}.values()), "can_import": role == b"gm"}
 
-    def characters(self, campaign, account, *, sheet=None, data=None):
+    def characters(self, campaign, account, *, sheet=None, data=None, partial=False):
         with self._environment.begin(write=data is not None) as tx:
             role = tx.get(self.member_key(account, campaign))
             if role is None:
@@ -470,6 +470,8 @@ class CampaignStore:
                 owner = allowed[sheet]["owner"]
             if data is None:
                 return allowed[sheet]
+            if partial:
+                data = {**allowed[sheet], **data}
             if "prepared_spells" in data:
                 selected = data["prepared_spells"]
                 if selected:
