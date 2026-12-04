@@ -8,29 +8,32 @@
   <link rel="stylesheet" href="/assets/salt-dice.css">
   <link rel="icon" href="/assets/salt-dice-logo.webp" type="image/webp">
 </head>
-<body>
+<body class="gate-page">
   <main class="auth-panel">
     <a class="auth-back" href="/"><img class="brand-icon" src="/assets/salt-dice-logo.webp" alt=""> Salt Dice</a>
-    <h1>Аккаунт</h1>
-    <p>$provider</p>
-    <p>Роль в сообществе — $community_role</p>
-    <p>ID аккаунта <code>$account_id</code></p>
-    <h2>Мои кампании</h2>
+    <h1>Мои кампании</h1>
     <ul>$campaigns</ul>
-    <form method="post" action="/tables" $create_hidden>
+    <details $create_hidden><summary>Создать кампанию</summary>
+    <form method="post" action="/tables">
       <label for="name">Название новой кампании</label>
       <input id="name" name="name" required maxlength="100">
       <button>Создать игровой стол</button>
     </form>
+    </details>
+    <details><summary>Войти по коду стола</summary>
     <form method="post" action="/tables/join">
       <label for="code">Код стола от мастера</label>
       <input id="code" name="code" required autocomplete="off">
       <button>Присоединиться</button>
     </form>
-    <hr>
+    </details>
+    <details><summary>Аккаунт</summary>
+    <p>$provider · $community_role</p>
+    <p>ID <code>$account_id</code></p>
     <form method="post" action="/auth/logout">
       <button type="submit">Выйти</button>
     </form>
+    </details>
   </main>
 </body>
 </html>

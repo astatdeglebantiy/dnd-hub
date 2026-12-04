@@ -129,12 +129,12 @@
   <button id="workspace-zoom-in" type="button" aria-label="Увеличить холст">+</button>
   <button id="workspace-home" type="button">К карте</button>
 </nav>
-<section class="dice-tray" aria-label="Общие броски">
+<details class="dice-tray"><summary title="Общие броски"><span aria-hidden="true">⚄</span> <span id="dice-latest" aria-live="polite">Броски</span></summary>
   <form id="dice-form">
     <label>Бросок <input id="dice-expression" aria-label="Формула броска" value="1d20" maxlength="12" required></label>
     <button>Бросить</button>
   </form>
-  <p id="dice-actor"></p>
-  <ol id="dice-feed" aria-live="polite"></ol>
-</section>
+  <p id="dice-actor">Бросок от игрока</p>
+  <ol id="dice-feed" aria-label="Последние броски"></ol>
+</details>
 </main></body></html>

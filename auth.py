@@ -70,12 +70,12 @@ async def login(request: Request, status: FromQuery[str] = "") -> Response:
     if oauth_credentials("discord"):
         form = (
             '<form method="post" action="/auth/start">'
-            '<label for="invite">Код приглашения для нового аккаунта Discord</label>'
+            '<label for="invite">Код приглашения <small>только при первом входе</small></label>'
             '<input id="invite" name="invite" maxlength="43" autocomplete="off" spellcheck="false">'
             '<button name="provider" value="discord">Войти через Discord</button></form>'
         ) + form
     else:
-        form += '<p>Discord недоступен: проверь Client ID и Client Secret в файле .env.</p>'
+        form += '<p>Сейчас доступен гостевой вход.</p>'
 
     message = f'<p class="auth-status" role="status">{MESSAGES[status]}</p>' if status in MESSAGES else ""
     return render("login", message=message, form=form)
@@ -182,7 +182,7 @@ async def account_page(request: Request) -> Response:
     links = "".join(f'<li><a class="campaign-link" href="/tables/{c.id}">{escape(c.name)}</a></li>' for c in campaigns)
     guest = session["provider"] == "guest"
     return render("account", provider="Гостевой вход" if guest else f"Вход через {LABELS[session['provider']]}",
-                  create_hidden="hidden" if guest else "", campaigns=links, account_id=str(account_id),
+                  create_hidden="hidden" if guest else "", campaigns=links or "<li>У тебя пока нет кампаний.</li>", account_id=str(account_id),
                   community_role="Модератор" if store.is_moderator(account_id) else "Игрок")
 
 

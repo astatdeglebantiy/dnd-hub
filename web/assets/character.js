@@ -64,6 +64,26 @@ function initCharacterForm(form) {
   for (const field of form.querySelectorAll("textarea")) attachNoteEditor(field, rollFromSheet);
   initEquipment(form, rollFromSheet);
 
+  if (form.dataset.wizard !== "true") {
+    const status = form.querySelector("[data-save-status]");
+    const snapshot = () => new URLSearchParams(new FormData(form)).toString();
+    const original = snapshot();
+    const update = () => {
+      const dirty = snapshot() !== original;
+      form.dataset.dirty = String(dirty);
+      status.textContent = dirty ? "Есть изменения" : "";
+    };
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("click", update);
+    form.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.code === "KeyS") {
+        event.preventDefault();
+        if (!event.repeat && !save.disabled) form.requestSubmit(save);
+      }
+    });
+  }
+
   if (form.dataset.wizard === "true") {
     let current = 0;
     function showStep(index) {
@@ -334,6 +354,7 @@ function initEquipment(form, roll) {
       control.type = "number";
       [control.min, control.max, control.step] = constraints;
     } else control.maxLength = 100;
+    control.required = true;
     control.setAttribute("aria-label", label);
     control.oninput = () => {
       if (!control.value.trim() || !control.checkValidity()) return;
@@ -446,7 +467,10 @@ function initEquipment(form, roll) {
       const damageField = input("Кубы урона, например 1d6", attack.damage, () => {});
       damageField.querySelector("input").oninput = event => {
         const value = event.target.value.trim().toLowerCase();
-        if (!/^[1-9][0-9]?d[1-9][0-9]{0,2}$/.test(value)) return;
+        const match = /^([1-9][0-9]?)d([1-9][0-9]{0,3})$/.exec(value);
+        const valid = match && +match[1] <= 50 && +match[2] >= 2 && +match[2] <= 1000;
+        event.target.setCustomValidity(valid ? "" : "Например, 2d6. От 1 до 50 кубиков с 2–1000 гранями.");
+        if (!valid) return;
         attack.damage = value;
         refresh();
         save();
@@ -455,19 +479,23 @@ function initEquipment(form, roll) {
         ability, masteryLabel, input("Бонус атаки", attack.bonus, value => { attack.bonus = value; }, [-99, 99, 1]),
         damageField, input("Добавка к урону", attack.damage_bonus, value => { attack.damage_bonus = value; }, [-99, 99, 1]),
         input("Тип урона", attack.kind, value => { attack.kind = value; }),
-        rollButton("Атака", () => "1d20" + appendBonus(attackBonus())),
-        rollButton("Урон", damage), result,
+
         action("Удалить атаку", () => { kit.attacks.splice(index, 1); save(); renderAttacks(); }));
       row.append(summary, controls);
       refresh();
-      return row;
+      const entry = noteElement("div");
+      entry.className = "attack-entry";
+      entry.refreshAttack = refresh;
+      entry.append(row, rollButton("Атака", () => "1d20" + appendBonus(attackBonus())),
+        rollButton("Урон", damage), result);
+      return entry;
     }), action("Добавить атаку", () => {
       if (kit.attacks.length >= 50) return;
       kit.attacks.push({name: "Новая атака", ability: "str", training: 0, bonus: 0,
         damage: "1d6", damage_bonus: 0, kind: "дробящий"});
       save();
       renderAttacks();
-      attacks.children[kit.attacks.length - 1].open = true;
+      attacks.children[kit.attacks.length - 1].querySelector("details").open = true;
     }));
   }
 

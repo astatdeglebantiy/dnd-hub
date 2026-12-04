@@ -138,14 +138,17 @@ function attachNoteEditor(field, roll) {
         target.append(block);
       }
     }
-    if (!preview.hasChildNodes()) preview.append(noteElement("p", "Заметка пока пуста."));
+    preview.classList.toggle("empty-note", !preview.hasChildNodes());
   }
 
   function showPreview(show) {
     preview.hidden = !show;
     field.hidden = show;
-    toggle.textContent = show ? "Редактировать" : "Готово";
-    toggle.setAttribute("aria-pressed", String(show));
+    editor.classList.toggle("reading", show);
+    toggle.textContent = show ? "✎" : "Готово";
+    toggle.title = show ? "Редактировать заметку" : "Вернуться к чтению";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.removeAttribute("aria-pressed");
     for (const button of tools.querySelectorAll("[data-edit-only]")) button.hidden = show;
     if (show) render();
   }

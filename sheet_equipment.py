@@ -1,7 +1,7 @@
 from json import loads
 import re
 
-DAMAGE = re.compile(r"[1-9][0-9]?d[1-9][0-9]{0,2}")
+DAMAGE = re.compile(r"[1-9][0-9]?d(?:[1-9][0-9]{0,2}|1000)")
 
 
 def read_equipment(raw):

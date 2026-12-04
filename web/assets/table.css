@@ -261,7 +261,6 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
     #0c090b;
   background-repeat:no-repeat;
 }
-}
 .workspace-window {
   border:1px solid var(--surface-line); border-radius:.65rem; background:var(--chrome);
   box-shadow:0 .9rem 2rem #0009, inset 0 0 0 1px #ffffff06;
@@ -456,3 +455,18 @@ body:has(.table-page) { min-height:0; overflow:hidden; }
       #100a0c;
   }
 }
+
+.table-page #workspace-scroll {
+  background: radial-gradient(ellipse at 50% 110%, #382920 0, transparent 70%), #100f10;
+}
+.table-page .workspace-window {
+  background: #211d1c; border-color: #564a42; border-radius: .65rem;
+  box-shadow: 0 .65rem 2rem #0007;
+}
+.table-page .workspace-window::after, .table-page .window-title::before { display:none; }
+.table-page .window-title { background:#302824; border-image:none; border-bottom-color:#55463d; }
+.table-page .workspace-window:focus-within { border-color:#a48162; }
+.table-page .dice-tray { background:#26211e; border-radius:.55rem; }
+.dice-tray summary { cursor:pointer; padding:.22rem .36rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dice-tray[open] summary { border-bottom:1px solid #594a40; margin-bottom:.5rem; }
+.dice-tray #dice-actor { font-size:.95em; color:var(--muted); }

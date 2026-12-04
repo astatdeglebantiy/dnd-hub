@@ -663,3 +663,43 @@ body {
 .kit-attack input, .kit-items input, .sheet-derived select { max-width: 100%; }
 .sheet-derived > div > div { display: flex; gap: .6rem; justify-content: space-between; }
 .sheet-derived { border-top: 1px solid var(--writing-rule); margin-top: .6rem; padding-top: .4rem; }
+
+/* Entry and campaign selection */
+.gate-page {
+  background: radial-gradient(ellipse at 25% 85%, #36231c, transparent 60%), #100e0e;
+}
+.gate-page .auth-panel {
+  background: #211b19; border: 1px solid #4d4039; border-radius: .75rem;
+  box-shadow: 0 1rem 4rem #0006; color: #eee4d6;
+}
+.gate-page h1 { font-family: var(--display-font); font-weight: 400; }
+.gate-page details { border-top: 1px solid #51443c; padding-block: .75rem; }
+.gate-page summary { cursor: pointer; color: #e2c19e; }
+.gate-page details form { margin-top: .75rem; }
+.gate-page ul { list-style: none; padding: 0; }
+.gate-page .campaign-link { display: block; padding: .65rem .85rem; }
+.gate-page form + form { margin-top: .7rem; }
+.gate-page small { color: var(--muted); }
+.gate-page code { overflow-wrap: anywhere; font-size: .85em; }
+
+.note-editor.reading { position: relative; }
+.note-editor.reading .note-format { position: absolute; top: 0; right: 0; margin: 0; }
+.note-editor.reading .note-format button { background: transparent; border: 0; color: #ceb098; min-width: 2rem; }
+.note-editor.reading .note-preview {
+  padding: .35rem 2.2rem .45rem .1rem; min-height: 2.1rem;
+  background: transparent; border: 0; border-bottom: 1px solid #6a554648; border-radius: 0;
+}
+.empty-note::before { content: "Пусто"; color: var(--muted); font-style: italic; }
+.attack-entry { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; padding-block: .55rem; border-bottom: 1px solid var(--writing-rule); }
+.attack-entry details { flex: 1 1 12rem; }
+.attack-entry details[open] { flex-basis: 100%; }
+.attack-entry > output:not(:empty) { flex-basis: 100%; color: var(--light); }
+
+@media screen {
+  .character-sheet-form[data-wizard="false"] .sheet-actions {
+    position: sticky; bottom: 0; z-index: 2; display:flex; align-items:center;
+    justify-content:flex-end; gap:.65rem; background:#211d1cf5;
+    padding:.45rem .25rem; border-top:1px solid #615044;
+  }
+}
+.sheet-actions [data-save-status] { font-size:1rem; color:#e1bc95; }

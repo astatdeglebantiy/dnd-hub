@@ -24,7 +24,7 @@ byId("snap").onclick = () => {
 
 document.addEventListener("keydown", event => {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
-      event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+      event.target.closest?.("input, select, textarea, [contenteditable], .character-drawer, .notes-window, dialog, .dice-tray")) return;
   const undo = (event.ctrlKey || event.metaKey) && event.code === "KeyZ";
   if (!undo && (event.ctrlKey || event.metaKey)) return;
   const keys = {KeyV:"select-tool", KeyH:"pan", KeyR:"ruler", KeyP:"pencil",
@@ -576,7 +576,13 @@ let workspaceKey;
 let stacking = 1;
 let extraSheet = 0;
 let activeSheet = null;
-let activeSheetName = "";
+let actorWindow = null;
+function selectRollActor(panel) {
+  actorWindow = panel;
+  const form = panel?.querySelector(".character-sheet-form");
+  activeSheet = form?.dataset.sheet || null;
+  byId("dice-actor").textContent = activeSheet ? "Бросок: " + form.dataset.name : "Бросок от игрока";
+}
 let canvasDrag;
 let heldSpace = false;
 const toggles = {
@@ -740,6 +746,7 @@ async function restoreWorkspace(account) {
 
 function setWorkspaceWindow(panel, open, interactive = true) {
   panel.hidden = !open;
+  if (!open && actorWindow === panel) selectRollActor(null);
   if (panel.id === "settings-window") arrangeDockedWindows();
   if (open && interactive && panel.id !== "settings-window") {
     panel.style.zIndex = ++stacking;
@@ -962,7 +969,7 @@ canvasHand.onclick = () => {
   workspaceScroll.classList.toggle("canvas-hand", enabled);
 };
 document.addEventListener("keydown", event => {
-  if (event.code !== "Space" || event.target.closest("button, input, textarea, select, a, [contenteditable]")) return;
+  if (event.code !== "Space" || event.target.closest("button, input, textarea, select, a, summary, dialog, [contenteditable]")) return;
   event.preventDefault();
   heldSpace = true;
 });
@@ -1104,6 +1111,9 @@ byId("panel-toggle").onclick = () => {
 window.addEventListener("resize", arrangeDockedWindows);
 
 function showRolls(rolls) {
+  const feed = byId("dice-feed");
+  const latest = rolls.at(-1);
+  if (feed.dataset.last === (latest?.id || "")) return;
   const entries = rolls.slice(-5).reverse().map(roll => {
     const item = document.createElement("li");
     const actor = roll.character || "Игрок " + roll.account.slice(0, 6);
@@ -1111,11 +1121,9 @@ function showRolls(rolls) {
     item.title = roll.values.join(" + ");
     return item;
   });
-  const feed = byId("dice-feed");
-  if (feed.dataset.last !== rolls.at(-1)?.id) {
-    feed.replaceChildren(...entries);
-    feed.dataset.last = rolls.at(-1)?.id || "";
-  }
+  feed.replaceChildren(...entries);
+  feed.dataset.last = latest?.id || "";
+  byId("dice-latest").textContent = entries[0]?.textContent || "Броски";
 }
 
 async function rollWorkspaceNote(expression, character = null) {
@@ -1148,10 +1156,7 @@ function setupCharacterWindow(window) {
   const status = window.querySelector(".character-pane-status");
   let currentRequest;
   function focusSheet() {
-    const form = content.querySelector(".character-sheet-form");
-    activeSheet = form?.dataset.sheet || null;
-    activeSheetName = form?.dataset.name || "";
-    byId("dice-actor").textContent = activeSheetName ? "Бросок: " + activeSheetName : "Бросок от игрока";
+    selectRollActor(window);
   }
   window.addEventListener("focusin", focusSheet);
   window.addEventListener("pointerdown", focusSheet);
@@ -1178,7 +1183,7 @@ function setupCharacterWindow(window) {
       window.dataset.suggestedTitle = form?.dataset.name || "Персонажи";
       updateWindowTitle(window);
       storeLayout();
-      focusSheet();
+      if (actorWindow === window) focusSheet();
       status.textContent = options ? "Лист сохранён." : "";
     } catch (error) {
       if (!request.signal.aborted) status.textContent = error.message;
@@ -1188,6 +1193,8 @@ function setupCharacterWindow(window) {
     const anchor = event.target.closest("a");
     if (!anchor || anchor.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (content.querySelector('[data-dirty="true"]') &&
+        !confirm("Вернуться к списку и оставить изменения листа несохранёнными?")) return;
     load(anchor.href);
   });
   content.addEventListener("submit", async event => {
@@ -1216,7 +1223,12 @@ function createCharacterWindow(id = "sheet-" + crypto.randomUUID()) {
   workspace.append(panel);
   positionNewWindow(panel);
   registerWindow(panel);
-  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), () => { panel.remove(); arrangeDockedWindows(); storeLayout(); });
+  closeWithConfirmation(panel.querySelector(".window-title > .window-close"), () => {
+    if (actorWindow === panel) selectRollActor(null);
+    panel.remove();
+    arrangeDockedWindows();
+    storeLayout();
+  });
   setupCharacterWindow(panel);
   return panel;
 }
